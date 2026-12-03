@@ -27,6 +27,16 @@ _: {
         options = [ "subvol=@" ];
       };
 
+      environment.etc."crypttab".text = ''
+        cryptdata UUID=10f0b4ec-1454-486f-99fb-caec0c207d48 /root/.luks/hdd.key luks,nofail,headless=yes
+      '';
+
+      fileSystems."/mnt/data" = {
+        device = "/dev/mapper/cryptdata";
+        fsType = "ext4";
+        options = [ "nofail" ];
+      };
+
       boot.initrd.luks.devices."cryptroot".device =
         "/dev/disk/by-uuid/2d8f30c9-608e-4111-aa9f-ff13218b78f4";
 
