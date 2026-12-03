@@ -6,6 +6,9 @@ _: {
       cfg = config.my.hardware.monitors;
       positiveNumber = lib.types.addCheck lib.types.number (value: value > 0);
       connectors = lib.filter (m: m.connector != null) cfg;
+      defaultWorkspaces = lib.filter (workspace: workspace != null) (
+        map (m: m.defaultWorkspace) cfg
+      );
     in
     {
       options.my.hardware.monitors = lib.mkOption {
@@ -56,6 +59,29 @@ _: {
                   default = 1;
                   description = "Desktop scale factor.";
                 };
+                primary = lib.mkOption {
+                  type = lib.types.bool;
+                  default = false;
+                  description = "Start Hyprland with the cursor on this display when it is connected.";
+                };
+                defaultWorkspace = lib.mkOption {
+                  type = lib.types.nullOr lib.types.ints.positive;
+                  default = null;
+                  description = "Hyprland workspace number assigned to this display by default.";
+                };
+                vrr = lib.mkOption {
+                  type = lib.types.nullOr (lib.types.ints.between 0 3);
+                  default = null;
+                  description = "Hyprland variable refresh rate. 0 disables it, 1 always enables it, 2 enables it in fullscreen, and 3 requires fullscreen game or video content. Null follows the global setting.";
+                };
+                bitDepth = lib.mkOption {
+                  type = lib.types.enum [
+                    8
+                    10
+                  ];
+                  default = 8;
+                  description = "Requested desktop color bit depth per channel.";
+                };
                 ttyWidth = lib.mkOption {
                   type = lib.types.ints.positive;
                   default = config.width;
@@ -102,6 +128,15 @@ _: {
               in
               lib.length (lib.unique descriptions) == lib.length descriptions;
             message = "my.hardware.monitors descriptions must be unique; use connectors for identical monitors without unique descriptions.";
+          }
+          {
+            assertion = lib.length (lib.filter (m: m.primary) cfg) <= 1;
+            message = "my.hardware.monitors can only mark one display as primary.";
+          }
+          {
+            assertion =
+              lib.length (lib.unique defaultWorkspaces) == lib.length defaultWorkspaces;
+            message = "my.hardware.monitors must not repeat a default workspace.";
           }
         ];
 

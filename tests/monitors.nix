@@ -30,6 +30,16 @@ let
     ttyWidth = 1920;
     ttyHeight = 1080;
   };
+  primaryDisplay = display // {
+    primary = true;
+    defaultWorkspace = 1;
+    vrr = 2;
+    bitDepth = 10;
+  };
+  otherDisplay = display // {
+    description = "Second display";
+    connector = "DP-2";
+  };
   configured = evaluate [ display ];
   render =
     monitors: import ../packages/hyprland/monitors.nix { inherit lib monitors; };
@@ -79,6 +89,45 @@ lib.runTests {
       )
     );
     expected = true;
+  };
+  testPrimaryDisplayRequestsColorDepthVrrAndDefaultWorkspace = {
+    expr =
+      let
+        lua = lib.concatStringsSep "\n" (
+          render (evaluate [ primaryDisplay ]).my.hardware.monitors
+        );
+      in
+      lib.all (part: lib.hasInfix part lua) [
+        ''["bitdepth"] = 10''
+        ''["vrr"] = 2''
+        "hl.workspace_rule("
+        ''["workspace"] = "1"''
+        ''["default"] = true''
+        ''["monitor"] = "desc:Example \"display\""''
+        ''["default_monitor"] = "desc:Example \"display\""''
+      ];
+    expected = true;
+  };
+  testPrimaryDisplayAndDefaultWorkspaceAssignmentsAreUnique = {
+    expr = [
+      (valid [
+        primaryDisplay
+        (otherDisplay // { defaultWorkspace = 2; })
+      ])
+      (valid [
+        primaryDisplay
+        (otherDisplay // { defaultWorkspace = 1; })
+      ])
+      (valid [
+        primaryDisplay
+        (otherDisplay // { primary = true; })
+      ])
+    ];
+    expected = [
+      true
+      false
+      false
+    ];
   };
   testUnlistedDisplaysHaveFallback = {
     expr = lib.last rules == builtins.head (render [ ]);

@@ -9,7 +9,7 @@ _: {
       ...
     }:
     let
-      uplinkInterface = "wlan0";
+      uplinkInterface = "wlp4s0";
       hotspotInterface = "vr-ap";
       hotspotChannel = 11;
       hotspotGateway = "192.168.12.1";
@@ -239,6 +239,7 @@ _: {
           before = [ "quest-hotspot.service" ];
           unitConfig.ConditionPathExists = [
             homeWifiEnvFile
+            "/sys/class/net/${uplinkInterface}"
             "!/run/quest-hotspot/restore-home"
           ];
           serviceConfig = {

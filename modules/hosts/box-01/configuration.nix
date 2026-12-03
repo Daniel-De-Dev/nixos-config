@@ -8,6 +8,8 @@
       ...
     }:
     let
+      oledDescription = "GIGA-BYTE TECHNOLOGY CO. LTD. GO27Q24A 0x01010101";
+
       orca-slicer-pkg = pkgs.symlinkJoin {
         name = "orca-slicer-wrapped";
         paths = [ pkgs.orca-slicer ];
@@ -54,8 +56,24 @@
       my.host.security.kernelLockdown = "integrity";
 
       my.desktop.ly.enable = true;
-      my.desktop.hyprland.enable = true;
       my.desktop.ags.enable = true;
+      my.desktop.hyprland = {
+        enable = true;
+        idle = {
+          lockAfter = 150;
+          screenOffAfter = 180;
+        };
+        extraBindings = [
+          ''
+            local oled = ${builtins.toJSON "desc:${oledDescription}"}
+            nixos_shortcuts.bind("SUPER + CTRL + O", function()
+              if hl.get_monitor(oled) then
+                hl.dispatch(hl.dsp.dpms({ action = "toggle", monitor = oled }))
+              end
+            end, "Display: Toggle OLED power")
+          ''
+        ];
+      };
 
       my.hardware.hibernation = {
         enable = true;
@@ -76,7 +94,7 @@
 
       my.hardware.monitors = [
         {
-          description = "Acer Technologies VG272U V 3107181734201";
+          description = oledDescription;
 
           connector = "DP-1";
           ttyWidth = 1920;
@@ -85,28 +103,34 @@
 
           width = 2560;
           height = 1440;
-          refreshRate = 170.07;
+          refreshRate = 239.97;
+          bitDepth = 10;
+          vrr = 2;
 
           x = 0;
           y = 0;
           scale = 1;
+          primary = true;
+          defaultWorkspace = 1;
         }
 
         {
-          description = "Lenovo Group Limited D24-45 URHMRD5L";
+          description = "Acer Technologies VG272U V 3107181734201";
 
-          connector = "HDMI-A-2";
+          connector = "DP-2";
           ttyWidth = 1920;
           ttyHeight = 1080;
           ttyRefreshRate = 60;
 
-          width = 1920;
-          height = 1080;
-          refreshRate = 75;
+          width = 2560;
+          height = 1440;
+          refreshRate = 170.07;
+          vrr = 2;
 
           x = 2560;
-          y = 180; # (1440 - 1080) / 2: vertically centred beside the Acer.
+          y = 0;
           scale = 1;
+          defaultWorkspace = 2;
         }
       ];
 

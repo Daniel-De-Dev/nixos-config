@@ -100,7 +100,6 @@
         );
       };
 
-      # TODO: Fix or add a way to specify where workspace 1 and 2 intilize to
       monitorStrings = import ../../../packages/hyprland/monitors.nix {
         inherit lib;
         monitors = config.my.hardware.monitors;
