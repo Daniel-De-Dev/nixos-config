@@ -43,6 +43,7 @@
       my.services.google-drive.enable = true;
       my.services.google-drive.remoteName = "secret-drive";
 
+      my.services.quest-hotspot.enable = true;
       my.services.vpn.enable = true;
 
       # Bootloader specific to this machine's motherboard
@@ -136,6 +137,11 @@
         blender
       ];
 
+      programs.alvr = {
+        enable = true;
+        openFirewall = true;
+      };
+
       my.allowedUnfree = [
         "obsidian"
         "steam-unwrapped"
@@ -147,6 +153,11 @@
         enable = true;
         remotePlay.openFirewall = true;
         dedicatedServer.openFirewall = true;
+        extraPackages = [
+          pkgs.android-tools
+          pkgs.at-spi2-core # Provides libatk-bridge-2.0.so.0 for SteamVR's vrwebhelper.
+          pkgs.nss # Provides the NSS versions required by SteamVR's libcef.
+        ];
       };
 
       programs.spicetify =

@@ -21,8 +21,6 @@ _: {
       boot.kernelModules = [ ];
       boot.extraModulePackages = [ ];
 
-      # TODO: Wire up the new disk
-
       fileSystems."/" = {
         device = "/dev/mapper/cryptroot";
         fsType = "btrfs";
