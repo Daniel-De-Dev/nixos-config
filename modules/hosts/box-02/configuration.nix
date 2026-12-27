@@ -82,6 +82,7 @@
     environment.systemPackages = with pkgs; [
       obsidian
       networkmanagerapplet
+      mpv
     ];
 
     my.allowedUnfree = [
@@ -122,6 +123,9 @@
         theme = spicePkgs.themes.catppuccin;
         colorScheme = "mocha";
       };
+
+    # TODO: Make apps and widgets available to easily start up GUI for network management and Bluetooth/speaker/microphone/display/volume/brightness management
+    hardware.bluetooth.enable = true;
     # --------
   };
 }

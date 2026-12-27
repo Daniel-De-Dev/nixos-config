@@ -23,6 +23,7 @@
         nixpkgs.follows = "nixpkgs";
       };
     };
+    # TODO: mkae the change of brightness and volume status display updates actually show some kind of notifiaction (like a bar or something)
 
     # TODO: add gh actions based of flake-base template
     # TODO: look into switching to structure similar to rust. {module}.nix ./{module}/ rather than {module}/default.nix
