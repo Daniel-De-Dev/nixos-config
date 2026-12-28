@@ -9,8 +9,8 @@
 
     my.core.fonts.enable = true;
 
-    # TODO: Check if this host has a battery and configure my.hardware.power.batteryId
-    # if needed; WirePlumber logs that UPower has no D-Bus owner.
+    # TODO: Set my.hardware.power.batteryId = "BAT0" (confirmed by ACPI).
+    # Verify UPower and battery reporting in WirePlumber and the lock screen.
     my.hardware.audio.enable = true;
     my.hardware.fingerprint = {
       enable = true;
@@ -127,9 +127,9 @@
       };
 
     # TODO: Make apps and widgets available to easily start up GUI for network management and Bluetooth/speaker/microphone/display/volume/brightness management
-    # TODO: Diagnose Intel Bluetooth hci0 firmware download errors (-38/-110)
-    # and failed ACPI reset recovery; verify controller enumeration and pairing.
-    # Compare the kernel/firmware versions before introducing any workaround.
+    # TODO: Monitor intermittent Intel Bluetooth hci0 firmware errors (-38/-110).
+    # A fresh Linux 7.4.0 boot loaded firmware on the first attempt; verify pairing
+    # and resume.
     hardware.bluetooth.enable = true;
     # --------
   };

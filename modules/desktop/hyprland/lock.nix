@@ -132,6 +132,9 @@
           enable = true;
           package = lockScreen;
         };
+        # TODO: Verify password and native fingerprint unlock independently.
+        # Distinguish expected cancellation of competing PAM conversations from
+        # genuine authentication failures; retain the intended lock guarantees.
         # Prevent a second fingerprint client in PAM competing with native auth.
         security.pam.services.hyprlock.fprintAuth = lib.mkForce false;
         services.hypridle = {

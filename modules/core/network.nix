@@ -84,6 +84,9 @@ _: {
         "net.ipv6.conf.all.use_tempaddr" = 2;
 
         # --- Security Hardening ---
+        # TODO: Investigate recurring rpfilter drops of apparent TCP reply traffic.
+        # Correlate with VPN connect/disconnect and policy routes; test DNS, TLS
+        # and Steam without weakening reverse path filtering or the VPN kill switch.
         # Strict reverse path filtering
         "net.ipv4.conf.all.rp_filter" = 1;
         "net.ipv4.conf.default.rp_filter" = 1;

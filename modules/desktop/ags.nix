@@ -140,6 +140,8 @@
         # The pinned AstalHyprland repeatedly reports missing JSON fields against
         # Hyprland 0.57.2. Compare IPC schemas and test focus, workspace and window
         # switching at runtime (including the no-active-window case).
+        # TODO: Check image-x-generic icon availability and safe fallbacks in the
+        # window switcher/clipboard widgets, both in the installed shell and preview.
         systemd.user.services.ags = {
           description = "AGS desktop shell";
           partOf = [ "graphical-session.target" ];

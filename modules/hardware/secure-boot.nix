@@ -55,6 +55,10 @@ _: {
             boot.lanzaboote = {
               enable = true;
               pkiBundle = "/var/lib/sbctl";
+              # TODO: Reconcile legacy nixos-generation boot entries with the
+              # actual system profile generations and this Lanzaboote limit.
+              # Check bootctl list and the ESP; verify signed, bootable rollbacks
+              # before safely pruning obsolete entries.
               configurationLimit = 3;
             };
 

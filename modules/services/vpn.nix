@@ -40,8 +40,9 @@ _: {
           message = "VPN profile IDs must use letters, digits, dots, underscores or hyphens.";
         }) profiles;
 
-        # TODO: Investigate recurring nm-applet GTK_IS_WIDGET scale-factor
-        # assertions in the Hyprland session; verify tray and VPN interactions.
+        # TODO: Investigate repeated nm-applet GTK_IS_WIDGET scale-factor
+        # assertions during the session; verify tray and VPN interactions.
+        # Revisit a native AGS network widget when migrating the desktop shell.
         programs.nm-applet.enable = true;
 
         systemd.user.services.nm-applet = {

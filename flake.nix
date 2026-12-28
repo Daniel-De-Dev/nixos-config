@@ -7,7 +7,7 @@
     # TODO: Migrate the custom desktop shell to upstream AGS v3.
     # AGS/Astal were removed from nixpkgs. Port the existing widgets,
     # bundling and TypeScript tooling to the upstream flake.
-    # Until then, the AGS v2 compatibility patch remains unapplied.
+    # Until then, retain the isolated AGS/Astal v2 compatibility pin.
 
     # AGS v2 and Astal were removed from nixpkgs. Keep their last working
     # package set isolated until the custom shell is migrated to upstream AGS v3.
