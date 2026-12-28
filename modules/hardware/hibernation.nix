@@ -17,7 +17,7 @@ _: {
 
         lockdownOverride = {
           enable = lib.mkEnableOption ''
-            a custom Linux 7.3 exception allowing unauthenticated hibernation
+            a custom Linux 7.4 exception allowing unauthenticated hibernation
             images under lockdown, accepting the loss of that protection
           '';
           active = lib.mkOption {
@@ -96,8 +96,8 @@ _: {
             {
               assertion =
                 !overrideActive
-                || lib.versions.majorMinor config.boot.kernelPackages.kernel.version == "7.3";
-              message = "The hibernation lockdown exception is reviewed for Linux 7.3.x only; review the patch before changing kernel series.";
+                || lib.versions.majorMinor config.boot.kernelPackages.kernel.version == "7.4";
+              message = "The hibernation lockdown exception is reviewed for Linux 7.4.x only; review the patch before changing kernel series.";
             }
             {
               assertion =

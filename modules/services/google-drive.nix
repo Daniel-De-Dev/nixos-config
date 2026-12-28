@@ -51,6 +51,9 @@ _: {
         systemd.user.services.google-drive-mount = {
           description = "Mount Google Drive via rclone";
           wantedBy = [ "default.target" ];
+          # TODO: Handle login before DNS/network readiness. The user service
+          # can fail its initial rclone mount despite network-online.target.
+          # Verify retry/recovery when offline and after reconnection.
           wants = [ "network-online.target" ];
           after = [ "network-online.target" ];
           path = [ "/run/wrappers" ];

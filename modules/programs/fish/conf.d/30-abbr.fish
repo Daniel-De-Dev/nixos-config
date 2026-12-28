@@ -7,7 +7,7 @@ abbr nd "nix develop"
 
 # NixOS Management
 abbr nr "nixos-rebuild switch --flake .#@machine@ --sudo"
-abbr ngc "nix-collect-garbage -d"
+abbr ngc "sudo systemctl start nix-gc.service"
 
 abbr nfu "nix flake update"
 abbr nfc "nix flake check"

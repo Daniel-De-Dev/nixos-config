@@ -40,6 +40,8 @@ _: {
           message = "VPN profile IDs must use letters, digits, dots, underscores or hyphens.";
         }) profiles;
 
+        # TODO: Investigate recurring nm-applet GTK_IS_WIDGET scale-factor
+        # assertions in the Hyprland session; verify tray and VPN interactions.
         programs.nm-applet.enable = true;
 
         systemd.user.services.nm-applet = {

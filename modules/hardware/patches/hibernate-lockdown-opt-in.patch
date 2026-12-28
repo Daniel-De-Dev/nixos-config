@@ -1,4 +1,5 @@
 diff --git a/kernel/power/hibernate.c b/kernel/power/hibernate.c
+index e365e44..e2b8bb7 100644
 --- a/kernel/power/hibernate.c
 +++ b/kernel/power/hibernate.c
 @@ -41,6 +41,8 @@
@@ -10,17 +11,17 @@ diff --git a/kernel/power/hibernate.c b/kernel/power/hibernate.c
  static int resume_wait;
  static unsigned int resume_delay;
  static char resume_file[256] = CONFIG_PM_STD_PARTITION;
-@@ -109,7 +111,8 @@
+@@ -114,7 +116,8 @@ __weak bool arch_hibernation_available(void)
  bool hibernation_available(void)
  {
  	return nohibernate == 0 &&
 -		!security_locked_down(LOCKDOWN_HIBERNATION) &&
 +		(allow_locked_down_hibernation ||
 +		 !security_locked_down(LOCKDOWN_HIBERNATION)) &&
- 		!secretmem_active() && !cxl_mem_active();
+ 		!secretmem_active() && !cxl_mem_active() &&
+ 		arch_hibernation_available();
  }
- 
-@@ -1425,7 +1428,10 @@
+@@ -1431,7 +1434,10 @@ static int __init resume_offset_setup(char *str)
  
  static int __init hibernate_setup(char *str)
  {

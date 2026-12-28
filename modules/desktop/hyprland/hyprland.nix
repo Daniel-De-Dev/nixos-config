@@ -223,7 +223,17 @@
 
             gpu-screen-recorder-gtk
 
-            proton-vpn # TODO: Integrate this to start up automatically
+            # TODO: Remove the temporary workaround once nixpkgs PR #607213 reaches nixos-unstable.
+            # TODO: Integrate Proton VPN to start up automatically.
+            (proton-vpn.overrideAttrs (
+              old:
+              lib.optionalAttrs
+                (old.version == "4.22.0" && !(old.dontCheckPythonMetadata or false))
+                {
+                  # Python project is called proton-vpn-gtk-app.
+                  dontCheckPythonMetadata = true;
+                }
+            ))
           ]);
 
         environment.sessionVariables = desktop.environment // {
@@ -236,6 +246,9 @@
           symbolsFile = ./src/real-prog-dvorak;
         };
 
+        # TODO: Audit duplicate D-Bus service registrations (system profile,
+        # direct package service dirs and user XDG paths); verify portal and
+        # notification activation before removing any registrations.
         systemd.user.services =
           lib.mapAttrs (name: service: {
             description = "Hyprland ${name}";

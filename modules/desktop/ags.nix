@@ -1,5 +1,5 @@
 # Package and run the desktop shell independently of compositor configuration.
-{ self, ... }: {
+{ self, inputs, ... }: {
   perSystem =
     {
       config,
@@ -8,7 +8,10 @@
       ...
     }:
     let
-      tooling = pkgs.callPackage ../../packages/ags-shell/tooling.nix { };
+      # Build the runtime libraries and TypeScript GIR declarations from the
+      # same pinned AGS v2/Astal package set. All unrelated packages stay current.
+      agsPkgs = inputs.nixpkgs-ags.legacyPackages.${pkgs.stdenv.hostPlatform.system};
+      tooling = agsPkgs.callPackage ../../packages/ags-shell/tooling.nix { };
       source = lib.fileset.toSource {
         root = ../../packages/ags-shell;
         fileset = lib.fileset.unions [
@@ -29,7 +32,13 @@
         '';
     in
     {
-      packages.ags-shell = pkgs.callPackage ../../packages/ags-shell { };
+      packages.ags-shell = pkgs.callPackage ../../packages/ags-shell {
+        ags =
+          assert lib.assertMsg (agsPkgs.ags.version == "2.3.0")
+            "The desktop shell uses the AGS 2.3.0 API; migrate the widgets before changing the AGS version.";
+          agsPkgs.ags;
+        inherit (agsPkgs) astal glib;
+      };
       packages.ags-tooling = tooling;
       packages.clipboard-history = pkgs.callPackage ../../packages/clipboard { };
       checks.ags-clipboard =
@@ -127,6 +136,10 @@
         environment.systemPackages = [ cfg.package ];
         fonts.packages = config.my.theme.fonts.packages;
 
+        # TODO: Migrate the temporary AGS/Astal pin to supported upstream inputs.
+        # The pinned AstalHyprland repeatedly reports missing JSON fields against
+        # Hyprland 0.57.2. Compare IPC schemas and test focus, workspace and window
+        # switching at runtime (including the no-active-window case).
         systemd.user.services.ags = {
           description = "AGS desktop shell";
           partOf = [ "graphical-session.target" ];

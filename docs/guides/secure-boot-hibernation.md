@@ -22,7 +22,8 @@ not make ordinary hibernation satisfy lockdown's original security guarantee.
 The patch bypasses only the `LOCKDOWN_HIBERNATION` check in native kernel
 hibernation, and only with the new `hibernate=allow_locked_down` boot parameter.
 Other lockdown checks remain enabled. `nohibernate`, secret-memory restrictions,
-and CXL restrictions still apply. The flag becomes read-only after kernel init.
+CXL restrictions, and Linux 7.4's architecture-specific hibernation availability
+check still apply. The flag becomes read-only after kernel init.
 The `/dev/snapshot` userspace API is unchanged.
 
 Upstream authenticated hibernation work is separate. Revisit this exception when
@@ -40,7 +41,7 @@ The hibernation module rejects these combinations during system evaluation:
 - Enabling the exception while removing its patch or boot parameter.
 - Hibernation with `nohibernate`, even with the exception.
 - An exception using a resume device outside the declared initrd LUKS mappers.
-- An exception on a kernel series other than Linux 7.3.x, pending patch review.
+- An exception on a kernel series other than Linux 7.4.x, pending patch review.
 
 The mapper guard validates the declared resume device. It cannot prove the
 physical layout, passphrase quality, or resume-image authenticity.
@@ -121,7 +122,8 @@ establish the firmware, NVIDIA, or physical resume behaviour.
 
 References:
 
-- [Linux 7.3 hibernation availability check](https://github.com/torvalds/linux/blob/v7.3/kernel/power/hibernate.c)
+- [Linux 7.4 hibernation availability check](https://github.com/torvalds/linux/blob/v7.4/kernel/power/hibernate.c)
+- [Linux 7.4 architecture-specific hibernation guard](https://github.com/torvalds/linux/commit/5487bff69b85ca9bde7884655e2e45997d947acb)
 - [Authenticated hibernation RFC, October 2026](https://www.mail-archive.com/linux-efi%40vger.kernel.org/msg13028.html)
 - [Nixpkgs deterministic module verification](https://github.com/NixOS/nixpkgs/pull/571181)
 - [Nixpkgs kernel module verification test](https://github.com/NixOS/nixpkgs/blob/3ec636362e1816bc2f0888fa0fa2c69f1bc9e504/nixos/tests/kernel-module-verification.nix)

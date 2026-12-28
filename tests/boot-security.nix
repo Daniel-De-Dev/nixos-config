@@ -249,12 +249,16 @@ lib.runTests {
         });
     expected = true;
   };
+  testReviewedKernelSeriesAllowsTheException = {
+    expr = !rejects "reviewed for Linux 7.4.x only" fixture.config;
+    expected = true;
+  };
   testChangingKernelSeriesRequiresPatchReview = {
-    expr = rejects "reviewed for Linux 7.3.x only" (extendFixture {
+    expr = rejects "reviewed for Linux 7.4.x only" (extendFixture {
       boot.kernelPackages = lib.mkForce (
         fixture.config.boot.kernelPackages.extend (
           _: previous: {
-            kernel = previous.kernel.override { argsOverride.version = "7.4"; };
+            kernel = previous.kernel.override { argsOverride.version = "7.5"; };
           }
         )
       );

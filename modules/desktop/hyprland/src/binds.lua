@@ -30,11 +30,39 @@ function nixos_shortcuts.run(id, description)
   return hl.dispatch(entry.action)
 end
 
+-- In ALT preview mode, reserve CTRL + SHIFT for the original secondary ALT
+-- modifier. A nested shortcut must not require SUPER (the host may intercept it),
+-- and collapsing SUPER + ALT into ALT would alias distinct actions.
+local function preview_keys(keys)
+  if not nested or os.getenv('NIXOS_HYPRLAND_MOD') ~= 'ALT' then return keys end
+
+  local parts = {}
+  local present = {}
+  for part in keys:gmatch('[^+]+') do
+    local key = part:match('^%s*(.-)%s*$')
+    parts[#parts + 1] = key
+    present[key:upper()] = true
+  end
+  if not present.SUPER then return keys end
+
+  local remapped = {}
+  for _, key in ipairs(parts) do
+    local name = key:upper()
+    if name == 'SUPER' then
+      remapped[#remapped + 1] = 'ALT'
+    elseif name == 'ALT' then
+      if not present.CTRL then remapped[#remapped + 1] = 'CTRL' end
+      if not present.SHIFT then remapped[#remapped + 1] = 'SHIFT' end
+    else
+      remapped[#remapped + 1] = key
+    end
+  end
+  return table.concat(remapped, ' + ')
+end
+
 -- Keep the complete key specification in native descriptions, including keycodes.
 local function bind(keys, action, description, flags, launchable)
-  if nested then
-    keys = keys:gsub('SUPER', os.getenv('NIXOS_HYPRLAND_MOD') or 'SUPER')
-  end
+  keys = preview_keys(keys)
   flags = flags or {}
   flags.description = description .. ' [' .. keys .. ']'
   local binding = hl.bind(keys, action, flags)
@@ -92,29 +120,25 @@ bind(
 )
 
 -- Window State Management
-bind(
-  mainMod .. ' + Q',
-  hl.dsp.window.close(hl.get_active_window()),
-  'Windows: Close active window'
-)
+bind(mainMod .. ' + Q', hl.dsp.window.close(), 'Windows: Close active window')
 bind(
   mainMod .. ' + SHIFT + Q',
-  hl.dsp.window.kill(hl.get_active_window()),
+  hl.dsp.window.kill(),
   'Windows: Force kill active window'
 )
 bind(
   mainMod .. ' + F',
-  hl.dsp.window.fullscreen('fullscreen', 'toggle', hl.get_active_window()),
+  hl.dsp.window.fullscreen({ mode = 'fullscreen', action = 'toggle' }),
   'Windows: Toggle fullscreen'
 )
 bind(
   mainMod .. ' + M',
-  hl.dsp.window.fullscreen('maximized', 'toggle', hl.get_active_window()),
+  hl.dsp.window.fullscreen({ mode = 'maximized', action = 'toggle' }),
   'Windows: Toggle maximized state'
 )
 bind(
   mainMod .. ' + T',
-  hl.dsp.window.float('toggle', hl.get_active_window()),
+  hl.dsp.window.float({ action = 'toggle' }),
   'Windows: Toggle floating state'
 )
 bind(
@@ -127,11 +151,7 @@ bind(
   hl.dsp.layout('swapsplit'),
   'Layout: Swap split orientation'
 )
-bind(
-  mainMod .. ' + G',
-  hl.dsp.group.toggle(hl.get_active_window()),
-  'Windows: Toggle window group'
-)
+bind(mainMod .. ' + G', hl.dsp.group.toggle(), 'Windows: Toggle window group')
 
 -- Directional Window Management (Focus, Swap, Resize)
 local steps = 50
@@ -164,7 +184,6 @@ for key, data in pairs(dirs) do
       x = data.rx,
       y = data.ry,
       relative = true,
-      window = hl.get_active_window(),
     }),
     'Windows: Resize ' .. key,
     { repeating = true }

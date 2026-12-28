@@ -9,6 +9,8 @@
 
     my.core.fonts.enable = true;
 
+    # TODO: Check if this host has a battery and configure my.hardware.power.batteryId
+    # if needed; WirePlumber logs that UPower has no D-Bus owner.
     my.hardware.audio.enable = true;
     my.hardware.fingerprint = {
       enable = true;
@@ -125,6 +127,9 @@
       };
 
     # TODO: Make apps and widgets available to easily start up GUI for network management and Bluetooth/speaker/microphone/display/volume/brightness management
+    # TODO: Diagnose Intel Bluetooth hci0 firmware download errors (-38/-110)
+    # and failed ACPI reset recovery; verify controller enumeration and pairing.
+    # Compare the kernel/firmware versions before introducing any workaround.
     hardware.bluetooth.enable = true;
     # --------
   };

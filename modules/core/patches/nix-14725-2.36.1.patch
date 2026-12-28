@@ -1,0 +1,1345 @@
+diff --git a/doc/manual/rl-next/gc-age-gate.md b/doc/manual/rl-next/gc-age-gate.md
+new file mode 100644
+index 0000000..511a5af
+--- /dev/null
++++ b/doc/manual/rl-next/gc-age-gate.md
+@@ -0,0 +1,21 @@
++---
++synopsis: "Store GCs can now be restricted with a minimum age"
++prs: [14725]
++issues: [7572]
++---
++
++Nix store GCs invoked using either `nix-collect-garbage` or `nix store gc` may
++now be restricted to only deleting paths older than a certain minimum age, i.e.
++whose most recent usage is more than *n* days in the past. "Usage" is
++intentionally defined ambiguously, however in general all operations which
++produce/require the presence of a given store path count as "usage".
++
++Example usage:
++
++```bash
++# Delete store paths older than 7 days
++nix store gc --older-than 7d
++
++# Alternatively:
++nix-collect-garbage --delete-paths-older-than 7d
++```
+diff --git a/doc/manual/source/command-ref/nix-collect-garbage.md b/doc/manual/source/command-ref/nix-collect-garbage.md
+index 0722925..c244941 100644
+--- a/doc/manual/source/command-ref/nix-collect-garbage.md
++++ b/doc/manual/source/command-ref/nix-collect-garbage.md
+@@ -4,7 +4,7 @@
+ 
+ # Synopsis
+ 
+-`nix-collect-garbage` [`--delete-old`] [`-d`] [`--delete-older-than` *period*] [`--max-freed` *bytes*] [`--dry-run`]
++`nix-collect-garbage` [`--delete-old`] [`-d`] [`--delete-older-than` *period*] [`--delete-paths-older-than` *period*] [`--max-freed` *bytes*] [`--dry-run`]
+ 
+ # Description
+ 
+@@ -62,6 +62,16 @@ These options are for deleting old [profiles] prior to deleting unreachable [sto
+   This is the equivalent of invoking [`nix-env --delete-generations <period>`](@docroot@/command-ref/nix-env/delete-generations.md#generations-time) on each found profile.
+   See the documentation of that command for additional information about the *period* argument.
+ 
++- <span id="opt-delete-paths-older-than">[`--delete-paths-older-than`](#opt-delete-paths-older-than)</span> *period*
++
++  Only delete store paths older than the specified amount, i.e. restrict the GC
++  to only deleting store paths whose most recent usage is more than *N* days in
++  the past. *period* is a value such as `30d`, which would mean 30 days.
++
++  "Usage" is intentionally defined ambiguously, however in general all
++  operations which produce/require the presence of a given store path count as
++  "usage".
++
+ - <span id="opt-max-freed">[`--max-freed`](#opt-max-freed)</span> *bytes*
+ 
+    <!-- duplication from https://github.com/NixOS/nix/blob/442a2623e48357ff72c77bb11cf2cf06d94d2f90/doc/manual/source/command-ref/nix-store/gc.md?plain=1#L39-L44 -->
+diff --git a/doc/manual/source/protocols/json/schema/store-object-info-v3.yaml b/doc/manual/source/protocols/json/schema/store-object-info-v3.yaml
+index 5b9b44f..e7e3003 100644
+--- a/doc/manual/source/protocols/json/schema/store-object-info-v3.yaml
++++ b/doc/manual/source/protocols/json/schema/store-object-info-v3.yaml
+@@ -129,6 +129,7 @@ $defs:
+       # impure
+       - deriver
+       - registrationTime
++      - lastUsageTime
+       - ultimate
+       - signatures
+     properties:
+@@ -159,6 +160,15 @@ $defs:
+ 
+           > This is an "impure" field that may not be included in certain contexts.
+ 
++      lastUsageTime:
++        type: ["integer", "null"]
++        title: Last Usage Time
++        description: |
++          If known, when this derivation was last used (Unix timestamp).
++          Otherwise `null`.
++
++          > This is an "impure" field that may not be included in certain contexts.
++
+       ultimate:
+         type: boolean
+         title: Ultimate
+@@ -209,6 +219,7 @@ $defs:
+       # impure
+       - deriver
+       - registrationTime
++      - lastUsageTime
+       - ultimate
+       - signatures
+       # nar
+@@ -226,6 +237,7 @@ $defs:
+       storeDir: { $ref: "#/$defs/base/properties/storeDir" }
+       deriver: { $ref: "#/$defs/impure/properties/deriver" }
+       registrationTime: { $ref: "#/$defs/impure/properties/registrationTime" }
++      lastUsageTime: { $ref: "#/$defs/impure/properties/lastUsageTime" }
+       ultimate: { $ref: "#/$defs/impure/properties/ultimate" }
+       signatures: { $ref: "#/$defs/impure/properties/signatures" }
+       closureSize: { $ref: "#/$defs/impure/properties/closureSize" }
+diff --git a/src/libexpr/primops.cc b/src/libexpr/primops.cc
+index f7e83fd..bbf7a5e 100644
+--- a/src/libexpr/primops.cc
++++ b/src/libexpr/primops.cc
+@@ -2032,6 +2032,8 @@ static void prim_storePath(EvalState & state, CallSite callSite, Value * const *
+     auto storePath = state.store->toStorePath(sourcePath.path.abs()).first;
+     if (!state.storeFS->getMount(CanonPath(state.store->printStorePath(storePath))) && !settings.readOnlyMode)
+         state.store->getBuilder()->ensurePath(storePath);
++    else
++        state.store->bumpLastUsageTime(storePath);
+     context.insert(NixStringContextElem::Opaque{.path = storePath});
+     v.mkString(sourcePath.path.abs(), context, state.mem);
+ }
+@@ -2959,8 +2961,10 @@ static void addPath(
+                     .atPos(noPos)
+                     .debugThrow();
+             state.allowAndSetStorePathString(dstPath, v);
+-        } else
++        } else {
++            state.store->bumpLastUsageTime(*expectedStorePath);
+             state.allowAndSetStorePathString(*expectedStorePath, v);
++        }
+     } catch (Error & e) {
+         e.addTrace(nullptr, "while adding path '%s'", path);
+         throw;
+diff --git a/src/libexpr/primops/context.cc b/src/libexpr/primops/context.cc
+index 6fb25ac..902c393 100644
+--- a/src/libexpr/primops/context.cc
++++ b/src/libexpr/primops/context.cc
+@@ -274,6 +274,8 @@ static void prim_appendContext(EvalState & state, CallSite callSite, Value * con
+         auto namePath = state.store->parseStorePath(name);
+         if (!settings.readOnlyMode)
+             state.store->getBuilder()->ensurePath(namePath);
++        else
++            state.store->bumpLastUsageTime(namePath);
+         state.forceAttrs(*i.value, i.pos, "while evaluating the value of a string context");
+ 
+         if (auto attr = i.value->attrs()->get(sPath)) {
+diff --git a/src/libexpr/primops/fetchClosure.cc b/src/libexpr/primops/fetchClosure.cc
+index e3f8a3a..f3ecb94 100644
+--- a/src/libexpr/primops/fetchClosure.cc
++++ b/src/libexpr/primops/fetchClosure.cc
+@@ -43,7 +43,8 @@ static void runFetchClosureWithRewrite(
+                      "Use this value for the 'toPath' attribute passed to 'fetchClosure'",
+                      state.store->printStorePath(fromPath),
+                      state.store->printStorePath(rewrittenPath))});
+-    }
++    } else
++        state.store->bumpLastUsageTime(*toPathMaybe);
+ 
+     const auto & toPath = *toPathMaybe;
+ 
+@@ -76,6 +77,8 @@ runFetchClosureWithContentAddressedPath(EvalState & state, Store & fromStore, co
+ 
+     if (!state.store->isValidPath(fromPath))
+         copyClosure(fromStore, *state.store, RealisedPath::Set{fromPath});
++    else
++        state.store->bumpLastUsageTime(fromPath);
+ 
+     auto info = state.store->queryPathInfo(fromPath);
+ 
+@@ -105,6 +108,8 @@ runFetchClosureWithInputAddressedPath(EvalState & state, Store & fromStore, cons
+ 
+     if (!state.store->isValidPath(fromPath))
+         copyClosure(fromStore, *state.store, RealisedPath::Set{fromPath});
++    else
++        state.store->bumpLastUsageTime(fromPath);
+ 
+     auto info = state.store->queryPathInfo(fromPath);
+ 
+diff --git a/src/libfetchers/cache.cc b/src/libfetchers/cache.cc
+index 3901800..9497b43 100644
+--- a/src/libfetchers/cache.cc
++++ b/src/libfetchers/cache.cc
+@@ -145,6 +145,8 @@ struct CacheImpl : Cache
+             return std::nullopt;
+         }
+ 
++        store.bumpLastUsageTime(res2.storePath);
++
+         debug(
+             "using cache entry '%s:%s' -> '%s', '%s'",
+             key.first,
+diff --git a/src/libfetchers/fetch-to-store.cc b/src/libfetchers/fetch-to-store.cc
+index 32157ec..a733133 100644
+--- a/src/libfetchers/fetch-to-store.cc
++++ b/src/libfetchers/fetch-to-store.cc
+@@ -83,6 +83,8 @@ std::pair<StorePath, Hash> fetchToStore2(
+                     path,
+                     store.printStorePath(storePath),
+                     hash.to_string(HashFormat::SRI, true));
++                if (mode != FetchMode::DryRun)
++                    store.bumpLastUsageTime(storePath);
+                 settings.srcToStore->cache.insert_or_assign(srcToStoreKey, std::make_tuple(storePath, hash, mode));
+                 return {storePath, hash};
+             }
+diff --git a/src/libstore-tests/data/dummy-store/one-flat-file.json b/src/libstore-tests/data/dummy-store/one-flat-file.json
+index f7563ab..0122e03 100644
+--- a/src/libstore-tests/data/dummy-store/one-flat-file.json
++++ b/src/libstore-tests/data/dummy-store/one-flat-file.json
+@@ -20,6 +20,7 @@
+         "narSize": 120,
+         "references": [],
+         "registrationTime": null,
++        "lastUsageTime": null,
+         "signatures": [],
+         "storeDir": "/nix/store",
+         "ultimate": false,
+diff --git a/src/libstore-tests/data/nar-info/json-1/impure.json b/src/libstore-tests/data/nar-info/json-1/impure.json
+index a05e548..15b9815 100644
+--- a/src/libstore-tests/data/nar-info/json-1/impure.json
++++ b/src/libstore-tests/data/nar-info/json-1/impure.json
+@@ -11,6 +11,7 @@
+     "/nix/store/n5wkd9frr45pa74if5gpz9j7mifg27fh-foo"
+   ],
+   "registrationTime": 23423,
++  "lastUsageTime": 34534,
+   "signatures": [
+     "asdf:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+     "qwer:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+diff --git a/src/libstore-tests/data/nar-info/json-2/impure.json b/src/libstore-tests/data/nar-info/json-2/impure.json
+index 9af755f..0ca6112 100644
+--- a/src/libstore-tests/data/nar-info/json-2/impure.json
++++ b/src/libstore-tests/data/nar-info/json-2/impure.json
+@@ -14,6 +14,7 @@
+     "n5wkd9frr45pa74if5gpz9j7mifg27fh-foo"
+   ],
+   "registrationTime": 23423,
++  "lastUsageTime": 34534,
+   "signatures": [
+     "asdf:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+     "qwer:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+diff --git a/src/libstore-tests/data/nar-info/json-3/impure.json b/src/libstore-tests/data/nar-info/json-3/impure.json
+index eb6d4d4..99ef80f 100644
+--- a/src/libstore-tests/data/nar-info/json-3/impure.json
++++ b/src/libstore-tests/data/nar-info/json-3/impure.json
+@@ -7,6 +7,7 @@
+   "deriver": "g1w7hy3qg1w7hy3qg1w7hy3qg1w7hy3q-bar.drv",
+   "downloadHash": "sha256-FePFYIlMuycIXPZbWi7LGEiMmZSX9FMbaQenWBzm1Sc=",
+   "downloadSize": 4029176,
++  "lastUsageTime": 34534,
+   "narHash": "sha256-FePFYIlMuycIXPZbWi7LGEiMmZSX9FMbaQenWBzm1Sc=",
+   "narSize": 34878,
+   "references": [
+diff --git a/src/libstore-tests/data/path-info/json-1/empty_impure.json b/src/libstore-tests/data/path-info/json-1/empty_impure.json
+index eb26289..54593ac 100644
+--- a/src/libstore-tests/data/path-info/json-1/empty_impure.json
++++ b/src/libstore-tests/data/path-info/json-1/empty_impure.json
+@@ -5,6 +5,7 @@
+   "narSize": 0,
+   "references": [],
+   "registrationTime": null,
++  "lastUsageTime": null,
+   "signatures": [],
+   "storeDir": "/nix/store",
+   "ultimate": false,
+diff --git a/src/libstore-tests/data/path-info/json-1/impure.json b/src/libstore-tests/data/path-info/json-1/impure.json
+index dce4c86..b9df940 100644
+--- a/src/libstore-tests/data/path-info/json-1/impure.json
++++ b/src/libstore-tests/data/path-info/json-1/impure.json
+@@ -8,6 +8,7 @@
+     "/nix/store/n5wkd9frr45pa74if5gpz9j7mifg27fh-foo"
+   ],
+   "registrationTime": 23423,
++  "lastUsageTime": 34534,
+   "signatures": [
+     "asdf:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+     "qwer:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+diff --git a/src/libstore-tests/data/path-info/json-2/empty_impure.json b/src/libstore-tests/data/path-info/json-2/empty_impure.json
+index d22fbf7..c465c7b 100644
+--- a/src/libstore-tests/data/path-info/json-2/empty_impure.json
++++ b/src/libstore-tests/data/path-info/json-2/empty_impure.json
+@@ -5,6 +5,7 @@
+   "narSize": 0,
+   "references": [],
+   "registrationTime": null,
++  "lastUsageTime": null,
+   "signatures": [],
+   "storeDir": "/nix/store",
+   "ultimate": false,
+diff --git a/src/libstore-tests/data/path-info/json-2/impure.json b/src/libstore-tests/data/path-info/json-2/impure.json
+index 2131f28..b988c73 100644
+--- a/src/libstore-tests/data/path-info/json-2/impure.json
++++ b/src/libstore-tests/data/path-info/json-2/impure.json
+@@ -11,6 +11,7 @@
+     "n5wkd9frr45pa74if5gpz9j7mifg27fh-foo"
+   ],
+   "registrationTime": 23423,
++  "lastUsageTime": 34534,
+   "signatures": [
+     "asdf:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+     "qwer:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+diff --git a/src/libstore-tests/data/path-info/json-3/empty_impure.json b/src/libstore-tests/data/path-info/json-3/empty_impure.json
+index 47d5030..9fa6f0e 100644
+--- a/src/libstore-tests/data/path-info/json-3/empty_impure.json
++++ b/src/libstore-tests/data/path-info/json-3/empty_impure.json
+@@ -1,6 +1,7 @@
+ {
+   "ca": null,
+   "deriver": null,
++  "lastUsageTime": null,
+   "narHash": "sha256-FePFYIlMuycIXPZbWi7LGEiMmZSX9FMbaQenWBzm1Sc=",
+   "narSize": 0,
+   "references": [],
+diff --git a/src/libstore-tests/data/path-info/json-3/impure.json b/src/libstore-tests/data/path-info/json-3/impure.json
+index f7ec907..0636415 100644
+--- a/src/libstore-tests/data/path-info/json-3/impure.json
++++ b/src/libstore-tests/data/path-info/json-3/impure.json
+@@ -4,6 +4,7 @@
+     "method": "nar"
+   },
+   "deriver": "g1w7hy3qg1w7hy3qg1w7hy3qg1w7hy3q-bar.drv",
++  "lastUsageTime": 34534,
+   "narHash": "sha256-FePFYIlMuycIXPZbWi7LGEiMmZSX9FMbaQenWBzm1Sc=",
+   "narSize": 34878,
+   "references": [
+diff --git a/src/libstore-tests/data/serve-protocol/unkeyed-valid-path-info-2.3.json b/src/libstore-tests/data/serve-protocol/unkeyed-valid-path-info-2.3.json
+index 55bbd81..4f163f2 100644
+--- a/src/libstore-tests/data/serve-protocol/unkeyed-valid-path-info-2.3.json
++++ b/src/libstore-tests/data/serve-protocol/unkeyed-valid-path-info-2.3.json
+@@ -6,6 +6,7 @@
+     "narSize": 34878,
+     "references": [],
+     "registrationTime": null,
++    "lastUsageTime": null,
+     "signatures": [],
+     "storeDir": "/nix/store",
+     "ultimate": false,
+@@ -20,6 +21,7 @@
+       "g1w7hyyyy1w7hy3qg1w7hy3qgqqqqy3q-foo.drv"
+     ],
+     "registrationTime": null,
++    "lastUsageTime": null,
+     "signatures": [],
+     "storeDir": "/nix/store",
+     "ultimate": false,
+diff --git a/src/libstore-tests/data/serve-protocol/unkeyed-valid-path-info-2.4.json b/src/libstore-tests/data/serve-protocol/unkeyed-valid-path-info-2.4.json
+index 5c0f436..fe22f92 100644
+--- a/src/libstore-tests/data/serve-protocol/unkeyed-valid-path-info-2.4.json
++++ b/src/libstore-tests/data/serve-protocol/unkeyed-valid-path-info-2.4.json
+@@ -8,6 +8,7 @@
+       "g1w7hyyyy1w7hy3qg1w7hy3qgqqqqy3q-foo.drv"
+     ],
+     "registrationTime": null,
++    "lastUsageTime": null,
+     "signatures": [],
+     "storeDir": "/nix/store",
+     "ultimate": false,
+@@ -26,6 +27,7 @@
+       "n5wkd9frr45pa74if5gpz9j7mifg27fh-foo"
+     ],
+     "registrationTime": null,
++    "lastUsageTime": null,
+     "signatures": [
+       {
+         "keyName": "fake-sig-1",
+diff --git a/src/libstore-tests/data/worker-protocol/unkeyed-valid-path-info-1.15.json b/src/libstore-tests/data/worker-protocol/unkeyed-valid-path-info-1.15.json
+index fb2fbee..1f18f6a 100644
+--- a/src/libstore-tests/data/worker-protocol/unkeyed-valid-path-info-1.15.json
++++ b/src/libstore-tests/data/worker-protocol/unkeyed-valid-path-info-1.15.json
+@@ -6,6 +6,7 @@
+     "narSize": 34878,
+     "references": [],
+     "registrationTime": 23423,
++    "lastUsageTime": null,
+     "signatures": [],
+     "storeDir": "/nix/store",
+     "ultimate": false,
+@@ -20,6 +21,7 @@
+       "g1w7hyyyy1w7hy3qg1w7hy3qgqqqqy3q-foo.drv"
+     ],
+     "registrationTime": 23423,
++    "lastUsageTime": null,
+     "signatures": [],
+     "storeDir": "/nix/store",
+     "ultimate": false,
+diff --git a/src/libstore-tests/data/worker-protocol/valid-path-info-1.15.json b/src/libstore-tests/data/worker-protocol/valid-path-info-1.15.json
+index e62fd7a..50164d7 100644
+--- a/src/libstore-tests/data/worker-protocol/valid-path-info-1.15.json
++++ b/src/libstore-tests/data/worker-protocol/valid-path-info-1.15.json
+@@ -7,6 +7,7 @@
+     "path": "g1w7hy3qg1w7hy3qg1w7hy3qg1w7hy3q-bar",
+     "references": [],
+     "registrationTime": 23423,
++    "lastUsageTime": null,
+     "signatures": [],
+     "storeDir": "/nix/store",
+     "ultimate": false,
+@@ -23,6 +24,7 @@
+       "g1w7hyyyy1w7hy3qg1w7hy3qgqqqqy3q-foo"
+     ],
+     "registrationTime": 23423,
++    "lastUsageTime": null,
+     "signatures": [],
+     "storeDir": "/nix/store",
+     "ultimate": false,
+diff --git a/src/libstore-tests/data/worker-protocol/valid-path-info-1.16.json b/src/libstore-tests/data/worker-protocol/valid-path-info-1.16.json
+index 8bffd44..5045632 100644
+--- a/src/libstore-tests/data/worker-protocol/valid-path-info-1.16.json
++++ b/src/libstore-tests/data/worker-protocol/valid-path-info-1.16.json
+@@ -7,6 +7,7 @@
+     "path": "g1w7hy3qg1w7hy3qg1w7hy3qg1w7hy3q-bar",
+     "references": [],
+     "registrationTime": 23423,
++    "lastUsageTime": null,
+     "signatures": [],
+     "storeDir": "/nix/store",
+     "ultimate": true,
+@@ -23,6 +24,7 @@
+       "g1w7hyyyy1w7hy3qg1w7hy3qgqqqqy3q-foo"
+     ],
+     "registrationTime": 23423,
++    "lastUsageTime": null,
+     "signatures": [
+       {
+         "keyName": "fake-sig-1",
+@@ -51,6 +53,7 @@
+       "n5wkd9frr45pa74if5gpz9j7mifg27fh-foo"
+     ],
+     "registrationTime": 23423,
++    "lastUsageTime": null,
+     "signatures": [],
+     "storeDir": "/nix/store",
+     "ultimate": false,
+diff --git a/src/libstore-tests/data/worker-substitution/ca-drv/store-after.json b/src/libstore-tests/data/worker-substitution/ca-drv/store-after.json
+index ce95439..788afa8 100644
+--- a/src/libstore-tests/data/worker-substitution/ca-drv/store-after.json
++++ b/src/libstore-tests/data/worker-substitution/ca-drv/store-after.json
+@@ -27,6 +27,7 @@
+         "narSize": 152,
+         "references": [],
+         "registrationTime": null,
++        "lastUsageTime": null,
+         "signatures": [],
+         "storeDir": "/nix/store",
+         "ultimate": false,
+diff --git a/src/libstore-tests/data/worker-substitution/ca-drv/substituter.json b/src/libstore-tests/data/worker-substitution/ca-drv/substituter.json
+index c596ae7..e305737 100644
+--- a/src/libstore-tests/data/worker-substitution/ca-drv/substituter.json
++++ b/src/libstore-tests/data/worker-substitution/ca-drv/substituter.json
+@@ -27,6 +27,7 @@
+         "narSize": 152,
+         "references": [],
+         "registrationTime": null,
++        "lastUsageTime": null,
+         "signatures": [],
+         "storeDir": "/nix/store",
+         "ultimate": false,
+diff --git a/src/libstore-tests/data/worker-substitution/issue-11928/store-after.json b/src/libstore-tests/data/worker-substitution/issue-11928/store-after.json
+index ff2d1a6..bb14a10 100644
+--- a/src/libstore-tests/data/worker-substitution/issue-11928/store-after.json
++++ b/src/libstore-tests/data/worker-substitution/issue-11928/store-after.json
+@@ -29,6 +29,7 @@
+           "method": "nar"
+         },
+         "deriver": null,
++        "lastUsageTime": null,
+         "narHash": "sha256-0mlhg9y1FGb7YsHAsNOmtuW44b8TfoPaNPK6SjVYe5s=",
+         "narSize": 232,
+         "references": [],
+@@ -51,6 +52,7 @@
+           "method": "nar"
+         },
+         "deriver": null,
++        "lastUsageTime": null,
+         "narHash": "sha256-HK2LBzSTtwuRjc44PH3Ac1JHHPKmfnAgNxz6I5mVgL8=",
+         "narSize": 144,
+         "references": [],
+diff --git a/src/libstore-tests/data/worker-substitution/issue-11928/substituter.json b/src/libstore-tests/data/worker-substitution/issue-11928/substituter.json
+index 61f4d8a..be0c2d2 100644
+--- a/src/libstore-tests/data/worker-substitution/issue-11928/substituter.json
++++ b/src/libstore-tests/data/worker-substitution/issue-11928/substituter.json
+@@ -29,6 +29,7 @@
+           "method": "nar"
+         },
+         "deriver": null,
++        "lastUsageTime": null,
+         "narHash": "sha256-0mlhg9y1FGb7YsHAsNOmtuW44b8TfoPaNPK6SjVYe5s=",
+         "narSize": 232,
+         "references": [],
+@@ -51,6 +52,7 @@
+           "method": "nar"
+         },
+         "deriver": null,
++        "lastUsageTime": null,
+         "narHash": "sha256-HK2LBzSTtwuRjc44PH3Ac1JHHPKmfnAgNxz6I5mVgL8=",
+         "narSize": 144,
+         "references": [],
+diff --git a/src/libstore-tests/data/worker-substitution/single/substituter.json b/src/libstore-tests/data/worker-substitution/single/substituter.json
+index 55e16a6..87c3e43 100644
+--- a/src/libstore-tests/data/worker-substitution/single/substituter.json
++++ b/src/libstore-tests/data/worker-substitution/single/substituter.json
+@@ -20,6 +20,7 @@
+         "narSize": 128,
+         "references": [],
+         "registrationTime": null,
++        "lastUsageTime": null,
+         "signatures": [],
+         "storeDir": "/nix/store",
+         "ultimate": false,
+diff --git a/src/libstore-tests/data/worker-substitution/with-dep/store.json b/src/libstore-tests/data/worker-substitution/with-dep/store.json
+index 3f2994d..b17a024 100644
+--- a/src/libstore-tests/data/worker-substitution/with-dep/store.json
++++ b/src/libstore-tests/data/worker-substitution/with-dep/store.json
+@@ -20,6 +20,7 @@
+         "narSize": 136,
+         "references": [],
+         "registrationTime": null,
++        "lastUsageTime": null,
+         "signatures": [],
+         "storeDir": "/nix/store",
+         "ultimate": false,
+@@ -44,6 +45,7 @@
+           "4k79i02avcckr96r97lqnswn75fi1gv7-dependency"
+         ],
+         "registrationTime": null,
++        "lastUsageTime": null,
+         "signatures": [],
+         "storeDir": "/nix/store",
+         "ultimate": false,
+diff --git a/src/libstore-tests/data/worker-substitution/with-dep/substituter.json b/src/libstore-tests/data/worker-substitution/with-dep/substituter.json
+index 7653400..c3590a6 100644
+--- a/src/libstore-tests/data/worker-substitution/with-dep/substituter.json
++++ b/src/libstore-tests/data/worker-substitution/with-dep/substituter.json
+@@ -20,6 +20,7 @@
+         "narSize": 136,
+         "references": [],
+         "registrationTime": null,
++        "lastUsageTime": null,
+         "signatures": [],
+         "storeDir": "/nix/store",
+         "ultimate": false,
+@@ -44,6 +45,7 @@
+           "4k79i02avcckr96r97lqnswn75fi1gv7-dependency"
+         ],
+         "registrationTime": null,
++        "lastUsageTime": null,
+         "signatures": [],
+         "storeDir": "/nix/store",
+         "ultimate": false,
+diff --git a/src/libstore-tests/nar-info.cc b/src/libstore-tests/nar-info.cc
+index 63e5908..5796c55 100644
+--- a/src/libstore-tests/nar-info.cc
++++ b/src/libstore-tests/nar-info.cc
+@@ -68,6 +68,7 @@ static NarInfo makeNarInfo(const Store & store, bool includeImpureInfo)
+             "g1w7hy3qg1w7hy3qg1w7hy3qg1w7hy3q-bar.drv",
+         };
+         info.registrationTime = 23423;
++        info.lastUsageTime = 34534;
+         info.ultimate = true;
+         info.sigs = {
+             Signature{.keyName = "asdf", .sig = std::string(64, '\0')},
+diff --git a/src/libstore-tests/path-info.cc b/src/libstore-tests/path-info.cc
+index 7734ee1..78fec6d 100644
+--- a/src/libstore-tests/path-info.cc
++++ b/src/libstore-tests/path-info.cc
+@@ -75,6 +75,7 @@ static ValidPathInfo makeFullKeyed(const Store & store, bool includeImpureInfo)
+             "g1w7hy3qg1w7hy3qg1w7hy3qg1w7hy3q-bar.drv",
+         };
+         info.registrationTime = 23423;
++        info.lastUsageTime = 34534;
+         info.ultimate = true;
+         info.sigs = {
+             Signature{.keyName = "asdf", .sig = std::string(64, '\0')},
+diff --git a/src/libstore/binary-cache-store.cc b/src/libstore/binary-cache-store.cc
+index 72b6bf5..0cb8cdb 100644
+--- a/src/libstore/binary-cache-store.cc
++++ b/src/libstore/binary-cache-store.cc
+@@ -305,8 +305,10 @@ ref<const ValidPathInfo> BinaryCacheStore::addToStoreCommon(
+ void BinaryCacheStore::addToStore(
+     const ValidPathInfo & info, Source & narSource, RepairFlag repair, CheckSigsFlag checkSigs)
+ {
+-    if (!repair && isValidPath(info.path))
++    if (!repair && isValidPath(info.path)) {
++        bumpLastUsageTime(info.path);
+         return;
++    }
+ 
+     addToStoreCommon(narSource, repair, checkSigs, {[&](HashResult nar) {
+                          /* FIXME reinstate these, once we can correctly do masked hash sink as
+diff --git a/src/libstore/build/derivation-building-goal.cc b/src/libstore/build/derivation-building-goal.cc
+index c0fc8cc..f60ce8f 100644
+--- a/src/libstore/build/derivation-building-goal.cc
++++ b/src/libstore/build/derivation-building-goal.cc
+@@ -320,8 +320,10 @@ Goal::Co<void> DerivationBuildingGoal::realiseInputs()
+     }
+ 
+     for (auto & i : drv->inputs) {
+-        if (worker.store.isValidPath(i))
++        if (worker.store.isValidPath(i)) {
++            worker.store.bumpLastUsageTime(i);
+             continue;
++        }
+         if (!worker.settings.useSubstitutes)
+             throw Error(
+                 "dependency '%s' of '%s' does not exist, and substitution is disabled",
+diff --git a/src/libstore/build/derivation-goal.cc b/src/libstore/build/derivation-goal.cc
+index 6c0352d..6ad9e5a 100644
+--- a/src/libstore/build/derivation-goal.cc
++++ b/src/libstore/build/derivation-goal.cc
+@@ -82,6 +82,7 @@ Goal::Co<BuildResult> DerivationGoal::haveDerivation(bool storeDerivation)
+ 
+         /* If they are all valid, then we're done. */
+         if (checkResult && checkResult->second == PathStatus::Valid && buildMode == bmNormal) {
++            worker.store.bumpLastUsageTime(checkResult->first.outPath);
+             co_return success(BuildResult::Success::AlreadyValid, checkResult->first);
+         }
+ 
+diff --git a/src/libstore/build/derivation-trampoline-goal.cc b/src/libstore/build/derivation-trampoline-goal.cc
+index 89d2f2b..26a3c34 100644
+--- a/src/libstore/build/derivation-trampoline-goal.cc
++++ b/src/libstore/build/derivation-trampoline-goal.cc
+@@ -146,8 +146,10 @@ Goal::Co<DerivationTrampolineGoal::LoadResult> DerivationTrampolineGoal::loadDer
+      */
+     auto drv = [&] {
+         for (auto * drvStore : {&worker.evalStore, &worker.store})
+-            if (drvStore->isValidPath(drvPath))
++            if (drvStore->isValidPath(drvPath)) {
++                drvStore->bumpLastUsageTime(drvPath);
+                 return drvStore->readDerivation(drvPath);
++            }
+         /* This can only happen if something deleted the derivation
+            despite the temporary root. */
+         throw Error("derivation '%s' disappeared while trying to build it", worker.store.printStorePath(drvPath));
+diff --git a/src/libstore/build/entry-points.cc b/src/libstore/build/entry-points.cc
+index 0b5d93c..f1e4703 100644
+--- a/src/libstore/build/entry-points.cc
++++ b/src/libstore/build/entry-points.cc
+@@ -31,8 +31,10 @@ void LocalBuilder::ensurePath(const StorePath & path)
+     store->addTempRoot(path);
+ 
+     /* If the path is already valid, we're done. */
+-    if (store->isValidPath(path))
++    if (store->isValidPath(path)) {
++        store->bumpLastUsageTime(path);
+         return;
++    }
+ 
+     getWorker()->ensurePath(path);
+ }
+@@ -129,8 +131,10 @@ BuildResult Worker::buildDerivation(const StorePath & drvPath, const BasicDeriva
+ void Worker::ensurePath(const StorePath & path)
+ {
+     /* If the path is already valid, we're done. */
+-    if (store.isValidPath(path))
++    if (store.isValidPath(path)) {
++        store.bumpLastUsageTime(path);
+         return;
++    }
+ 
+     GoalPtr goal = makePathSubstitutionGoal(path);
+     Goals goals = {goal};
+diff --git a/src/libstore/build/substitution-goal.cc b/src/libstore/build/substitution-goal.cc
+index c9bd3b6..9e6519c 100644
+--- a/src/libstore/build/substitution-goal.cc
++++ b/src/libstore/build/substitution-goal.cc
+@@ -43,6 +43,7 @@ Goal::Co<PathSubstitutionGoal::Result> PathSubstitutionGoal::substitute()
+ 
+     /* If the path already exists we're done. */
+     if (!repair && worker.store.isValidPath(storePath)) {
++        worker.store.bumpLastUsageTime(storePath);
+         co_return Result{
+             ecSuccess,
+             BuildResult{.inner = BuildResult::Success{.status = BuildResult::Success::AlreadyValid}},
+diff --git a/src/libstore/daemon.cc b/src/libstore/daemon.cc
+index 711a0e1..5df40af 100644
+--- a/src/libstore/daemon.cc
++++ b/src/libstore/daemon.cc
+@@ -447,6 +447,14 @@ static void performOp(
+         break;
+     }
+ 
++    case WorkerProto::Op::BumpLastUsageTime: {
++        auto path = WorkerProto::Serialise<StorePath>::read(*store, rconn);
++        logger->startWork();
++        store->bumpLastUsageTime(path);
++        logger->stopWork();
++        break;
++    }
++
+     case WorkerProto::Op::AddToStore: {
+         if (conn.protoVersion >= WorkerProto::Version{.number = {1, 25}}) {
+             auto name = readString(conn.from);
+@@ -812,6 +820,14 @@ static void performOp(
+         readInt(conn.from);
+         readInt(conn.from);
+ 
++        if (rconn.version.features.contains(WorkerProto::featurePathLastUsageTime)) {
++            bool hasOlderThan;
++            time_t olderThan;
++            conn.from >> hasOlderThan >> olderThan;
++            if (hasOlderThan)
++                options.olderThan = olderThan;
++        }
++
+         if (options.action == GCAction::gcDeleteDead
+             && std::holds_alternative<GCOptions::SpecificPaths>(options.pathsToDelete)
+             && !conn.protoVersion.features.contains(WorkerProto::featureDeleteDeadSpecificReferrers)) {
+diff --git a/src/libstore/derivations.cc b/src/libstore/derivations.cc
+index 6d2beb2..655f835 100644
+--- a/src/libstore/derivations.cc
++++ b/src/libstore/derivations.cc
+@@ -126,8 +126,10 @@ StorePath Store::writeDerivation(const Derivation & drv, RepairFlag repair)
+        to avoid sending a lot of drv contents to the daemon. */
+     addTempRoot(path);
+ 
+-    if (isValidPath(path) && !repair)
++    if (isValidPath(path) && !repair) {
++        bumpLastUsageTime(path);
+         return path;
++    }
+ 
+     StringSource s{contents};
+     auto path2 = addToStoreFromDump(
+diff --git a/src/libstore/gc.cc b/src/libstore/gc.cc
+index a88bd17..0f6482a 100644
+--- a/src/libstore/gc.cc
++++ b/src/libstore/gc.cc
+@@ -691,6 +691,16 @@ void LocalStore::collectGarbage(const GCOptions & options, GCResults & results)
+                     options.pathsToDelete))
+                 return;
+ 
++            /* If this path is too young, bail out */
++            if (options.olderThan.has_value() && isValidPath(*path)) {
++                invalidatePathInfoCacheFor(*path);
++                if (options.olderThan.value() < queryPathInfo(*path)->lastUsageTime) {
++                    debug("not deleting '%s' because it's too young", printStorePath(*path));
++                    alive.insert(start);
++                    return markAlive(*path);
++                }
++            }
++
+             {
+                 auto hashPart = path->hashPart();
+                 auto shared(_shared.lock());
+diff --git a/src/libstore/include/nix/store/gc-store.hh b/src/libstore/include/nix/store/gc-store.hh
+index 7c6af74..29d1b77 100644
+--- a/src/libstore/include/nix/store/gc-store.hh
++++ b/src/libstore/include/nix/store/gc-store.hh
+@@ -72,6 +72,11 @@ struct GCOptions
+      * Stop after at least `maxFreed` bytes have been freed.
+      */
+     uint64_t maxFreed{std::numeric_limits<uint64_t>::max()};
++
++    /**
++     * Only delete paths older than a certain point in time.
++     */
++    std::optional<time_t> olderThan;
+ };
+ 
+ struct GCResults
+diff --git a/src/libstore/include/nix/store/local-store.hh b/src/libstore/include/nix/store/local-store.hh
+index 4fc0080..be610ad 100644
+--- a/src/libstore/include/nix/store/local-store.hh
++++ b/src/libstore/include/nix/store/local-store.hh
+@@ -234,10 +234,12 @@ private:
+     };
+ 
+     /**
+-     * Mutable state. It's behind a `ref` to reduce false sharing
+-     * between immutable and mutable fields.
++     * Mutable state. It's behind a `ref` to reduce false sharing between
++     * immutable and mutable fields. Additionally, it uses a recursive mutex
++     * since operations like e.g. `bumpLastUsageTime` can be invoked from within
++     * other DB-modifying operations.
+      */
+-    ref<Sync<State>> _state;
++    ref<SyncRec<State>> _state;
+ 
+ public:
+ 
+@@ -292,6 +294,8 @@ public:
+ 
+     std::optional<StorePath> queryPathFromHashPart(const std::string & hashPart) override;
+ 
++    void bumpLastUsageTime(const StorePath & path) override;
++
+     bool pathInfoIsUntrusted(const ValidPathInfo &) override;
+     bool realisationIsUntrusted(const Realisation &) override;
+ 
+diff --git a/src/libstore/include/nix/store/path-info.hh b/src/libstore/include/nix/store/path-info.hh
+index 0dd19b8..0e7d6bf 100644
+--- a/src/libstore/include/nix/store/path-info.hh
++++ b/src/libstore/include/nix/store/path-info.hh
+@@ -85,6 +85,11 @@ struct UnkeyedValidPathInfo
+      */
+     time_t registrationTime = 0;
+ 
++    /**
++     * When this store object was last used, if known.
++     */
++    time_t lastUsageTime = 0;
++
+     /**
+      * 0 = unknown
+      */
+diff --git a/src/libstore/include/nix/store/remote-store.hh b/src/libstore/include/nix/store/remote-store.hh
+index b76a784..7da0aa9 100644
+--- a/src/libstore/include/nix/store/remote-store.hh
++++ b/src/libstore/include/nix/store/remote-store.hh
+@@ -91,6 +91,8 @@ public:
+     queryPartialDerivationOutputMap(const StorePath & path, Store * evalStore = nullptr) override;
+     std::optional<StorePath> queryPathFromHashPart(const std::string & hashPart) override;
+ 
++    void bumpLastUsageTime(const StorePath & path) override;
++
+     StorePathSet querySubstitutablePaths(const StorePathSet & paths) override;
+ 
+     void querySubstitutablePathInfos(const StorePathCAMap & paths, SubstitutablePathInfos & infos) override;
+diff --git a/src/libstore/include/nix/store/store-api.hh b/src/libstore/include/nix/store/store-api.hh
+index f2b9232..df173e3 100644
+--- a/src/libstore/include/nix/store/store-api.hh
++++ b/src/libstore/include/nix/store/store-api.hh
+@@ -649,6 +649,11 @@ public:
+      */
+     virtual std::optional<StorePath> queryPathFromHashPart(const std::string & hashPart) = 0;
+ 
++    /**
++     * Bumps the last usage time of the given store path to the current time.
++     */
++    virtual void bumpLastUsageTime(const StorePath & path) {}
++
+     /**
+      * Query which of the given paths have substitutes.
+      */
+diff --git a/src/libstore/include/nix/store/worker-protocol.hh b/src/libstore/include/nix/store/worker-protocol.hh
+index dca3162..2972d37 100644
+--- a/src/libstore/include/nix/store/worker-protocol.hh
++++ b/src/libstore/include/nix/store/worker-protocol.hh
+@@ -156,6 +156,11 @@ struct WorkerProto
+      */
+     static constexpr std::string_view featureAddTempRoots = "addTempRoots";
+ 
++    /**
++     * Feature for transmitting the `lastUsageTime` store path attribute.
++     */
++    static constexpr std::string_view featurePathLastUsageTime = "path-last-usage-time";
++
+     /**
+      * A unidirectional read connection, to be used by the read half of the
+      * canonical serializers below.
+@@ -280,6 +285,7 @@ enum struct WorkerProto::Op : uint64_t {
+     // QueryActiveBuilds = 48, // reserved for https://github.com/NixOS/nix/pull/15979
+     AddTempRoots = 49,
+     // QueryPathInfos = 50, // reserved for https://github.com/DeterminateSystems/nix-src/pull/539
++    BumpLastUsageTime = 51,
+     SubmitOutput = 1000, // Only used within derivations with feature
+     AddToStoreScanning = 1001,
+ };
+diff --git a/src/libstore/local-fs-store.cc b/src/libstore/local-fs-store.cc
+index 614ec1c..d9c8231 100644
+--- a/src/libstore/local-fs-store.cc
++++ b/src/libstore/local-fs-store.cc
+@@ -195,6 +195,7 @@ std::shared_ptr<SourceAccessor> LocalFSStore::getFSAccessor(const StorePath & pa
+         if (!pathExists(absPath))
+             return nullptr;
+     }
++    bumpLastUsageTime(path);
+     return makeFSSourceAccessor(std::move(absPath));
+ }
+ 
+diff --git a/src/libstore/local-store.cc b/src/libstore/local-store.cc
+index 5c90bf7..d4edf0e 100644
+--- a/src/libstore/local-store.cc
++++ b/src/libstore/local-store.cc
+@@ -111,6 +111,7 @@ struct LocalStore::State::Stmts
+     SQLiteStmt QueryPathInfo;
+     SQLiteStmt QueryReferences;
+     SQLiteStmt QueryReferrers;
++    SQLiteStmt BumpPathUsageTime;
+     SQLiteStmt InvalidatePath;
+     SQLiteStmt AddDerivationOutput;
+     SQLiteStmt RegisterRealisedOutput;
+@@ -127,7 +128,7 @@ LocalStore::LocalStore(ref<const Config> config)
+     : Store{*config}
+     , LocalFSStore{*config}
+     , config{config}
+-    , _state(make_ref<Sync<State>>())
++    , _state(make_ref<SyncRec<State>>())
+     , dbDir(config->stateDir.get() / "db")
+     , linksDir(config->realStoreDir.get() / ".links")
+     , reservedPath(dbDir / "reserved")
+@@ -353,18 +354,20 @@ LocalStore::LocalStore(ref<const Config> config)
+     /* Prepare SQL statements. */
+     state->stmts->RegisterValidPath.create(
+         state->db,
+-        "insert into ValidPaths (path, hash, registrationTime, deriver, narSize, ultimate, sigs, ca) values (?, ?, ?, ?, ?, ?, ?, ?);");
++        "insert into ValidPaths (path, hash, registrationTime, lastUsageTime, deriver, narSize, ultimate, sigs, ca) values (?, ?, ?, ?, ?, ?, ?, ?, ?);");
+     state->stmts->UpdatePathInfo.create(
+-        state->db, "update ValidPaths set narSize = ?, hash = ?, ultimate = ?, sigs = ?, ca = ? where path = ?;");
++        state->db,
++        "update ValidPaths set narSize = ?, hash = ?, lastUsageTime = ?, ultimate = ?, sigs = ?, ca = ? where path = ?;");
+     state->stmts->AddReference.create(state->db, "insert or replace into Refs (referrer, reference) values (?, ?);");
+     state->stmts->QueryPathInfo.create(
+         state->db,
+-        "select id, hash, registrationTime, deriver, narSize, ultimate, sigs, ca from ValidPaths where path = ?;");
++        "select id, hash, registrationTime, lastUsageTime, deriver, narSize, ultimate, sigs, ca from ValidPaths where path = ?;");
+     state->stmts->QueryReferences.create(
+         state->db, "select path from Refs join ValidPaths on reference = id where referrer = ?;");
+     state->stmts->QueryReferrers.create(
+         state->db,
+         "select path from Refs join ValidPaths on referrer = id where reference = (select id from ValidPaths where path = ?);");
++    state->stmts->BumpPathUsageTime.create(state->db, "update ValidPaths set lastUsageTime = ? where path = ?;");
+     state->stmts->InvalidatePath.create(state->db, "delete from ValidPaths where path = ?;");
+     state->stmts->AddDerivationOutput.create(
+         state->db, "insert or replace into DerivationOutputs (drv, id, path) values (?, ?, ?);");
+@@ -655,6 +658,9 @@ bool LocalStore::upgradeDBSchema(State & state, bool dryRun)
+ 
+     maybeUpgrade("20260309-drop-redundant-indexreferrer", "drop index if exists IndexReferrer");
+ 
++    maybeUpgrade(
++        "20260429-last-usage-time", "alter table ValidPaths add column lastUsageTime integer default 0 not null");
++
+     return ret;
+ }
+ 
+@@ -746,6 +752,7 @@ uint64_t LocalStore::addValidPath(State & state, const ValidPathInfo & info)
+         .apply(printStorePath(info.path))
+         .apply(info.narHash.to_string(HashFormat::Base16, true))
+         .apply(info.registrationTime == 0 ? time(nullptr) : info.registrationTime)
++        .apply(time(nullptr))
+         .apply(info.deriver ? printStorePath(*info.deriver) : "", (bool) info.deriver)
+         .apply(info.narSize, info.narSize != 0)
+         .apply(info.ultimate ? 1 : 0, info.ultimate)
+@@ -811,22 +818,23 @@ std::shared_ptr<const ValidPathInfo> LocalStore::queryPathInfoInternal(State & s
+ 
+     auto info = std::make_shared<ValidPathInfo>(path, UnkeyedValidPathInfo(*this, narHash));
+ 
+-    info->registrationTime = useQueryPathInfo.getInt(2);
++    info->registrationTime = (time_t) useQueryPathInfo.getInt(2);
++    info->lastUsageTime = std::max((time_t) useQueryPathInfo.getInt(3), info->registrationTime);
+ 
+-    auto s = (const char *) sqlite3_column_text(state.stmts->QueryPathInfo, 3);
++    auto s = (const char *) sqlite3_column_text(state.stmts->QueryPathInfo, 4);
+     if (s)
+         info->deriver = parseStorePath(s);
+ 
+     /* Note that narSize = NULL yields 0. */
+-    info->narSize = useQueryPathInfo.getInt(4);
++    info->narSize = useQueryPathInfo.getInt(5);
+ 
+-    info->ultimate = useQueryPathInfo.getInt(5) == 1;
++    info->ultimate = useQueryPathInfo.getInt(6) == 1;
+ 
+-    s = (const char *) sqlite3_column_text(state.stmts->QueryPathInfo, 6);
++    s = (const char *) sqlite3_column_text(state.stmts->QueryPathInfo, 7);
+     if (s)
+         info->sigs = Signature::parseMany(tokenizeString<StringSet>(s, " "));
+ 
+-    s = (const char *) sqlite3_column_text(state.stmts->QueryPathInfo, 7);
++    s = (const char *) sqlite3_column_text(state.stmts->QueryPathInfo, 8);
+     if (s)
+         info->ca = ContentAddress::parseOpt(s);
+ 
+@@ -845,6 +853,7 @@ void LocalStore::updatePathInfo(State & state, const ValidPathInfo & info)
+     state.stmts->UpdatePathInfo.use()
+         .apply(info.narSize, info.narSize != 0)
+         .apply(info.narHash.to_string(HashFormat::Base16, true))
++        .apply(time(0))
+         .apply(info.ultimate ? 1 : 0, info.ultimate)
+         .apply(concatStringsSep(" ", Signature::toStrings(info.sigs)), !info.sigs.empty())
+         .apply(renderContentAddress(info.ca), (bool) info.ca)
+@@ -978,6 +987,19 @@ std::optional<StorePath> LocalStore::queryPathFromHashPart(const std::string & h
+     });
+ }
+ 
++void LocalStore::bumpLastUsageTime(const StorePath & path)
++{
++    if (config->getReadOnly())
++        return;
++    try {
++        retrySQLite<void>([&]() {
++            _state->lock()->stmts->BumpPathUsageTime.use().apply(time(0)).apply(printStorePath(path)).exec();
++        });
++    } catch (...) {
++        ignoreExceptionExceptInterrupt(lvlDebug);
++    }
++}
++
+ void LocalStore::registerValidPath(const ValidPathInfo & info)
+ {
+     registerValidPaths({{info.path, info}});
+@@ -1211,11 +1233,15 @@ void LocalStore::addToStore(const ValidPathInfo & info, Source & source, RepairF
+                 }
+ 
+                 registerValidPath(info);
+-            } else
++            } else {
+                 // We may have a negative cache entry for this path, so get rid of it.
+                 invalidatePathInfoCacheFor(info.path);
++                bumpLastUsageTime(info.path);
++            }
+ 
+             outputLock.setDeletion(true);
++        } else {
++            bumpLastUsageTime(info.path);
+         }
+     }
+ }
+@@ -1419,11 +1445,15 @@ StorePath LocalStore::addToStoreFromDump(
+             auto info = ValidPathInfo::makeFromCA(*this, name, std::move(desc), narHash.hash);
+             info.narSize = narHash.numBytesDigested;
+             registerValidPath(info);
+-        } else
++        } else {
+             // We may have a negative cache entry for this path, so get rid of it.
+             invalidatePathInfoCacheFor(dstPath);
++            bumpLastUsageTime(dstPath);
++        }
+ 
+         outputLock.setDeletion(true);
++    } else {
++        bumpLastUsageTime(dstPath);
+     }
+ 
+     return dstPath;
+diff --git a/src/libstore/path-info.cc b/src/libstore/path-info.cc
+index 0df300d..fbf9a1c 100644
+--- a/src/libstore/path-info.cc
++++ b/src/libstore/path-info.cc
+@@ -41,6 +41,7 @@ GENERATE_CMP_EXT(
+     me->narHash,
+     me->references,
+     me->registrationTime,
++    // me->lastUsageTime,
+     me->narSize,
+     // me->id,
+     me->ultimate,
+@@ -215,6 +216,7 @@ UnkeyedValidPathInfo::toJSON(const StoreDirConfig * store, bool includeImpureInf
+             jsonObject["deriver"] = deriver;
+         }
+         jsonObject["registrationTime"] = registrationTime ? std::optional{registrationTime} : std::nullopt;
++        jsonObject["lastUsageTime"] = lastUsageTime ? std::optional{lastUsageTime} : std::nullopt;
+ 
+         jsonObject["ultimate"] = ultimate;
+ 
+@@ -294,6 +296,10 @@ UnkeyedValidPathInfo UnkeyedValidPathInfo::fromJSON(const StoreDirConfig * store
+         if (auto * rawRegistrationTime = getNullable(*rawRegistrationTime0))
+             res.registrationTime = getInteger<time_t>(*rawRegistrationTime);
+ 
++    if (auto * rawLastUsageTime0 = optionalValueAt(json, "lastUsageTime"))
++        if (auto * rawLastUsageTime = getNullable(*rawLastUsageTime0))
++            res.lastUsageTime = getInteger<time_t>(*rawLastUsageTime);
++
+     if (auto * rawUltimate = optionalValueAt(json, "ultimate"))
+         res.ultimate = getBoolean(*rawUltimate);
+ 
+diff --git a/src/libstore/remote-store.cc b/src/libstore/remote-store.cc
+index 8523714..4fd4c8f 100644
+--- a/src/libstore/remote-store.cc
++++ b/src/libstore/remote-store.cc
+@@ -336,6 +336,16 @@ std::optional<StorePath> RemoteStore::queryPathFromHashPart(const std::string &
+     return WorkerProto::Serialise<std::optional<StorePath>>::read(*this, *conn);
+ }
+ 
++void RemoteStore::bumpLastUsageTime(const StorePath & path)
++{
++    auto conn(getConnection());
++    if (conn->protoVersion.features.contains(WorkerProto::featurePathLastUsageTime)) {
++        conn->to << WorkerProto::Op::BumpLastUsageTime;
++        WorkerProto::write(*this, *conn, path);
++        conn.processStderr();
++    }
++}
++
+ ref<const ValidPathInfo> RemoteStore::addCAToStore(
+     Source & dump,
+     std::string_view name,
+@@ -816,6 +826,10 @@ void RemoteStore::collectGarbage(const GCOptions & options, GCResults & results)
+ 
+     bool supportsDeleteSpecificReferrers =
+         conn->protoVersion.features.contains(WorkerProto::featureDeleteDeadSpecificReferrers);
++    bool supportsOlderThan = conn->protoVersion.features.contains(WorkerProto::featurePathLastUsageTime);
++
++    if (options.olderThan && !supportsOlderThan)
++        throw Error("Your daemon version is too old to support garbage collecting paths by age.");
+ 
+     if (supportsDeleteSpecificReferrers) {
+         conn->to << WorkerProto::Op::CollectGarbage;
+@@ -845,6 +859,9 @@ void RemoteStore::collectGarbage(const GCOptions & options, GCResults & results)
+              /* removed options */
+              << 0 << 0 << 0;
+ 
++    if (supportsOlderThan)
++        conn->to << options.olderThan.has_value() << options.olderThan.value_or(0);
++
+     conn.processStderr();
+ 
+     results.paths = readStrings<StringSet>(conn->from);
+diff --git a/src/libstore/restricted-store.cc b/src/libstore/restricted-store.cc
+index 86503d8..3e96359 100644
+--- a/src/libstore/restricted-store.cc
++++ b/src/libstore/restricted-store.cc
+@@ -84,6 +84,8 @@ public:
+         throw Error("queryPathFromHashPart");
+     }
+ 
++    void bumpLastUsageTime(const StorePath & path) override;
++
+     StorePath addToStore(
+         std::string_view name,
+         const SourcePath & srcPath,
+@@ -224,6 +226,7 @@ void RestrictedStore::queryPathInfoUncached(
+             auto info = std::make_shared<ValidPathInfo>(*next->queryPathInfo(path));
+             info->deriver.reset();
+             info->registrationTime = 0;
++            info->lastUsageTime = 0;
+             info->ultimate = false;
+             info->sigs.clear();
+             callback(info);
+@@ -244,6 +247,12 @@ RestrictedStore::queryPartialDerivationOutputMap(const StorePath & path, Store *
+     return next->queryPartialDerivationOutputMap(path, evalStore);
+ }
+ 
++void RestrictedStore::bumpLastUsageTime(const StorePath & path)
++{
++    if (goal.isAllowed(path))
++        next->bumpLastUsageTime(path);
++}
++
+ void RestrictedStore::addToStore(
+     const ValidPathInfo & info, Source & narSource, RepairFlag repair, CheckSigsFlag checkSigs)
+ {
+@@ -277,6 +286,7 @@ void RestrictedBuilder::ensurePath(const StorePath & path)
+     if (!goal.isAllowed(path))
+         throw InvalidPath("cannot substitute unknown path '%s' in recursive Nix", inner.store.printStorePath(path));
+     /* Nothing to be done; 'path' must already be valid. */
++    inner.store.bumpLastUsageTime(path);
+ }
+ 
+ void RestrictedStore::registerDrvOutputUnchecked(const Realisation & info)
+diff --git a/src/libstore/store-api.cc b/src/libstore/store-api.cc
+index a6e88da..0396eb0 100644
+--- a/src/libstore/store-api.cc
++++ b/src/libstore/store-api.cc
+@@ -286,6 +286,8 @@ void Store::addMultipleToStore(PathsSource && pathsToCopy, Activity & act, Repai
+                     showProgress();
+                     return;
+                 }
++            } else {
++                bumpLastUsageTime(info.path);
+             }
+ 
+             nrDone++;
+@@ -382,6 +384,8 @@ ValidPathInfo Store::addToStoreSlow(
+     if (!isValidPath(info.path)) {
+         auto source = sinkToSource([&](Sink & scratchpadSink) { srcPath.dumpPath(scratchpadSink); });
+         addToStore(info, *source);
++    } else {
++        bumpLastUsageTime(info.path);
+     }
+ 
+     return info;
+@@ -924,8 +928,10 @@ void copyStorePath(
+ {
+     /* Bail out early (before starting a download from srcStore) if
+        dstStore already has this path. */
+-    if (!repair && dstStore.isValidPath(storePath))
++    if (!repair && dstStore.isValidPath(storePath)) {
++        dstStore.bumpLastUsageTime(storePath);
+         return;
++    }
+ 
+     const auto & srcCfg = srcStore.config;
+     const auto & dstCfg = dstStore.config;
+@@ -1034,6 +1040,9 @@ std::map<StorePath, StorePath> copyPaths(
+ 
+     auto valid = dstStore.queryValidPaths(storePaths, substitute);
+ 
++    for (auto & path : valid)
++        dstStore.bumpLastUsageTime(path);
++
+     StorePathSet missing;
+     for (auto & path : storePaths)
+         if (!valid.count(path))
+diff --git a/src/libstore/worker-protocol.cc b/src/libstore/worker-protocol.cc
+index 00e2bcb..1862a36 100644
+--- a/src/libstore/worker-protocol.cc
++++ b/src/libstore/worker-protocol.cc
+@@ -28,6 +28,7 @@ const WorkerProto::Version WorkerProto::latest = {
+             std::string{WorkerProto::featureRealisationWithPath},
+             std::string{WorkerProto::featureDeleteDeadSpecificReferrers},
+             std::string{WorkerProto::featureAddTempRoots},
++            std::string{WorkerProto::featurePathLastUsageTime},
+         },
+ };
+ 
+@@ -432,6 +433,9 @@ UnkeyedValidPathInfo WorkerProto::Serialise<UnkeyedValidPathInfo>::read(const St
+         info.sigs = WorkerProto::Serialise<std::set<Signature>>::read(store, conn);
+         info.ca = ContentAddress::parseOpt(readString(conn.from));
+     }
++    if (conn.version.features.contains(WorkerProto::featurePathLastUsageTime)) {
++        conn.from >> info.lastUsageTime;
++    }
+     return info;
+ }
+ 
+@@ -447,6 +451,9 @@ void WorkerProto::Serialise<UnkeyedValidPathInfo>::write(
+         WorkerProto::write(store, conn, pathInfo.sigs);
+         conn.to << renderContentAddress(pathInfo.ca);
+     }
++    if (conn.version.features.contains(WorkerProto::featurePathLastUsageTime)) {
++        conn.to << pathInfo.lastUsageTime;
++    }
+ }
+ 
+ WorkerProto::ClientHandshakeInfo
+diff --git a/src/libutil/include/nix/util/sync.hh b/src/libutil/include/nix/util/sync.hh
+index 71f4fa0..b31fe30 100644
+--- a/src/libutil/include/nix/util/sync.hh
++++ b/src/libutil/include/nix/util/sync.hh
+@@ -170,6 +170,14 @@ template<class T>
+ using Sync =
+     SyncBase<T, std::mutex, std::unique_lock<std::mutex>, std::unique_lock<std::mutex>, std::condition_variable>;
+ 
++template<class T>
++using SyncRec = SyncBase<
++    T,
++    std::recursive_mutex,
++    std::unique_lock<std::recursive_mutex>,
++    std::unique_lock<std::recursive_mutex>,
++    std::condition_variable_any>;
++
+ template<class T>
+ using SharedSync = SyncBase<
+     T,
+diff --git a/src/nix/build-remote/build-remote.cc b/src/nix/build-remote/build-remote.cc
+index 23fdb4f..3f35c3e 100644
+--- a/src/nix/build-remote/build-remote.cc
++++ b/src/nix/build-remote/build-remote.cc
+@@ -424,6 +424,8 @@ static int main_build_remote(int argc, char ** argv)
+                 assert(hopefullyOutputPath.second);
+                 if (!store->isValidPath(*hopefullyOutputPath.second))
+                     missingPaths.insert(*hopefullyOutputPath.second);
++                else
++                    store->bumpLastUsageTime(*hopefullyOutputPath.second);
+             }
+         }
+ 
+diff --git a/src/nix/nix-collect-garbage/nix-collect-garbage.cc b/src/nix/nix-collect-garbage/nix-collect-garbage.cc
+index b07f10d..4f1b3e7 100644
+--- a/src/nix/nix-collect-garbage/nix-collect-garbage.cc
++++ b/src/nix/nix-collect-garbage/nix-collect-garbage.cc
+@@ -75,6 +75,8 @@ static int main_nix_collect_garbage(int argc, char ** argv)
+             else if (*arg == "--delete-older-than") {
+                 removeOld = true;
+                 deleteOlderThan = getArg(*arg, arg, end);
++            } else if (*arg == "--delete-paths-older-than") {
++                options.olderThan = parseOlderThanTimeSpec(getArg(*arg, arg, end));
+             } else if (*arg == "--dry-run")
+                 dryRun = true;
+             else if (*arg == "--max-freed")
+diff --git a/src/nix/nix-store/nix-store.cc b/src/nix/nix-store/nix-store.cc
+index c168f4e..8a56282 100644
+--- a/src/nix/nix-store/nix-store.cc
++++ b/src/nix/nix-store/nix-store.cc
+@@ -119,6 +119,8 @@ static std::set<std::filesystem::path> realisePath(StorePathWithOutputs path, bo
+             store->getBuilder()->ensurePath(path.path);
+         else if (!store->isValidPath(path.path))
+             throw Error("path '%s' does not exist and cannot be created", store->printStorePath(path.path));
++        else
++            store->bumpLastUsageTime(path.path);
+         if (store2) {
+             if (gcRoot == "")
+                 printGCWarning();
+diff --git a/src/nix/prefetch.cc b/src/nix/prefetch.cc
+index 1589569..5910dd3 100644
+--- a/src/nix/prefetch.cc
++++ b/src/nix/prefetch.cc
+@@ -148,6 +148,8 @@ std::tuple<StorePath, Hash> prefetchFile(
+         storePath = info.path;
+         assert(info.ca);
+         hash = info.ca->hash;
++    } else {
++        store->bumpLastUsageTime(storePath.value());
+     }
+ 
+     return {storePath.value(), hash.value()};
+diff --git a/src/nix/store-gc.cc b/src/nix/store-gc.cc
+index 5b15202..860e138 100644
+--- a/src/nix/store-gc.cc
++++ b/src/nix/store-gc.cc
+@@ -5,12 +5,14 @@
+ #include "nix/store/store-cast.hh"
+ #include "nix/store/gc-store.hh"
+ #include "nix/util/error.hh"
++#include "nix/store/profiles.hh"
+ 
+ namespace nix {
+ 
+ struct CmdStoreGC : StoreCommand, MixDryRun
+ {
+     GCOptions options;
++    std::optional<std::string> olderThan;
+ 
+     CmdStoreGC()
+     {
+@@ -20,6 +22,14 @@ struct CmdStoreGC : StoreCommand, MixDryRun
+             .labels = {"n"},
+             .handler = {&options.maxFreed},
+         });
++        addFlag({
++            .longName = "older-than",
++            .description = "Only delete paths older than the specified age. *age* "
++                           "must be in the format *N*`d`, where *N* denotes a number "
++                           "of days.",
++            .labels = {"age"},
++            .handler = {&olderThan},
++        });
+     }
+ 
+     std::string description() override
+@@ -43,6 +53,7 @@ struct CmdStoreGC : StoreCommand, MixDryRun
+ 
+         options.action = dryRun ? GCOptions::gcReturnDead : GCOptions::gcDeleteDead;
+         options.pathsToDelete = GCOptions::WholeStore{};
++        options.olderThan = olderThan.transform(parseOlderThanTimeSpec);
+         GCResults results;
+         Finally printer([&] { printFreed(dryRun, results); });
+         gcStore.collectGarbage(options, results);
+diff --git a/src/nix/store-gc.md b/src/nix/store-gc.md
+index 956b3c8..729cb49 100644
+--- a/src/nix/store-gc.md
++++ b/src/nix/store-gc.md
+@@ -14,8 +14,19 @@ R""(
+   # nix store gc --max 1G
+   ```
+ 
++* Delete store paths older than 7 days:
++
++  ```console
++  # nix store gc --older-than 7d
++  ```
++
+ # Description
+ 
+ This command deletes unreachable paths in the Nix store.
+ 
++`--older-than` *N*`d` restricts the GC to only deleting store paths whose most
++recent usage is more than *N* days in the past. "Usage" is intentionally defined
++ambiguously, however in general all operations which produce/require the
++presence of a given store path count as "usage".
++
+ )""

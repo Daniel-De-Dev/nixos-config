@@ -16,6 +16,9 @@ _: {
       services.xserver.xkb.layout = hostKeyMap;
       console.useXkbConfig = true;
 
+      # TODO: Audit generated locale archives and the UWSM/user-service locale
+      # environment; nm-applet, GJS and the portal fall back to the C locale.
+      # Preserve the operator's language and measurement locale selections.
       # System Language
       i18n.defaultLocale = opDefaultLocale;
 

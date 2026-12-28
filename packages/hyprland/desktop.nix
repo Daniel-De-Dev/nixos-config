@@ -114,6 +114,8 @@ in
       afterStart = lib.getExe setWallpaper;
     };
     clipboard-history.command = "${lib.getExe clipboard} watch";
+    # TODO: Check for stale per-user fr.emersion.mako.service registrations
+    # offering org.freedesktop.Notifications; verify ownership before cleanup.
     mako.command = lib.getExe pkgs.mako;
   };
   screenshot = pkgs.writeShellApplication {
