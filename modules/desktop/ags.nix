@@ -8,10 +8,42 @@
       ...
     }:
     let
-      # Build the runtime libraries and TypeScript GIR declarations from the
-      # same pinned AGS v2/Astal package set. All unrelated packages stay current.
-      agsPkgs = inputs.nixpkgs-ags.legacyPackages.${pkgs.stdenv.hostPlatform.system};
-      tooling = agsPkgs.callPackage ../../packages/ags-shell/tooling.nix { };
+      # TODO: Investigate intermittent GTK4/GDK frame timing warnings
+      # and Mesa vDRM backend probing failures. No observed UI regressions.
+
+      # TODO: Monitor AGS v3 / GTK4 memory consumption during prolonged
+      # usage and repeated menu activation; investigate sustained growth.
+      system = pkgs.stdenv.hostPlatform.system;
+      astal = inputs.astal.packages.${system};
+      ags =
+        assert lib.assertMsg (
+          lib.versions.major inputs.ags.packages.${system}.ags.version == "3"
+        ) "The desktop shell requires the upstream AGS v3 API.";
+        inputs.ags.packages.${system}.ags;
+      tooling = pkgs.callPackage ../../packages/ags-shell/tooling.nix {
+        inherit ags astal;
+      };
+      # Source-mode runs use a separate D-Bus instance, leaving the installed
+      # shell and its compositor bindings alone.
+      devRunner = pkgs.writeShellApplication {
+        name = "ags-shell-dev";
+        runtimeInputs = [
+          ags
+          pkgs.git
+          pkgs.glib
+          pkgs.hyprland
+          pkgs.uwsm
+          pkgs.xdg-terminal-exec
+          config.packages.clipboard-history
+        ];
+        text = ''
+          project="$(git rev-parse --show-toplevel)/packages/ags-shell"
+          export AGS_SHELL_INSTANCE=nixos-shell-dev
+          export AGS_SHELL_STYLE=${config.packages.ags-shell.stylesheet}
+          export XDG_DATA_DIRS="${pkgs.adwaita-icon-theme}/share:''${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+          exec ags run --gtk 4 "$project/src/app.ts" "$@"
+        '';
+      };
       source = lib.fileset.toSource {
         root = ../../packages/ags-shell;
         fileset = lib.fileset.unions [
@@ -33,11 +65,7 @@
     in
     {
       packages.ags-shell = pkgs.callPackage ../../packages/ags-shell {
-        ags =
-          assert lib.assertMsg (agsPkgs.ags.version == "2.3.0")
-            "The desktop shell uses the AGS 2.3.0 API; migrate the widgets before changing the AGS version.";
-          agsPkgs.ags;
-        inherit (agsPkgs) astal glib;
+        inherit ags astal;
       };
       packages.ags-tooling = tooling;
       packages.clipboard-history = pkgs.callPackage ../../packages/clipboard { };
@@ -76,6 +104,8 @@
       devShells.ags = pkgs.mkShell {
         packages = [
           tooling
+          ags
+          devRunner
           pkgs.git
           pkgs.nodejs_24
           pkgs.vscode-langservers-extracted
@@ -136,12 +166,6 @@
         environment.systemPackages = [ cfg.package ];
         fonts.packages = config.my.theme.fonts.packages;
 
-        # TODO: Migrate the temporary AGS/Astal pin to supported upstream inputs.
-        # The pinned AstalHyprland repeatedly reports missing JSON fields against
-        # Hyprland 0.57.2. Compare IPC schemas and test focus, workspace and window
-        # switching at runtime (including the no-active-window case).
-        # TODO: Check image-x-generic icon availability and safe fallbacks in the
-        # window switcher/clipboard widgets, both in the installed shell and preview.
         systemd.user.services.ags = {
           description = "AGS desktop shell";
           partOf = [ "graphical-session.target" ];

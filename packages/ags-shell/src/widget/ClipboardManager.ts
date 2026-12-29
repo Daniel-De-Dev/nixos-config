@@ -1,8 +1,12 @@
-import { Gdk, Gtk, Widget } from "astal/gtk3";
+import { Gdk, Gtk } from "ags/gtk4";
+import { jsx } from "ags/gtk4/jsx-runtime";
+import { containsFocus } from "../components/input";
+import { iconName } from "../components/icons";
 import GLib from "gi://GLib?version=2.0";
 import Gio from "gi://Gio?version=2.0";
 import GdkPixbuf from "gi://GdkPixbuf?version=2.0";
-import { Variable, bind, execAsync, type Binding } from "astal";
+import { createState, With, onCleanup, type Accessor } from "ags";
+import { execAsync } from "ags/process";
 import ActionRow from "../components/ActionRow";
 import ConfirmationDialog from "../components/ConfirmationDialog";
 import ShellWindow from "../components/ShellWindow";
@@ -16,7 +20,7 @@ import {
 
 type PreviewRow = {
   entry: ClipboardEntry;
-  row: Widget.Button;
+  row: Gtk.Button;
   image: Gtk.Image;
   alive: boolean;
   requested: boolean;
@@ -28,15 +32,15 @@ type SelectionPosition = {
 };
 
 export default function ClipboardManager() {
-  const snapshot = Variable<ClipboardSnapshot>({
+  const [snapshot, setSnapshot] = createState<ClipboardSnapshot>({
     paused: false,
     watching: false,
     total: 0,
     entries: [],
   });
-  const selected = Variable(0);
-  const error = Variable("");
-  const busy = Variable(false);
+  const [selected, setSelected] = createState(0);
+  const [error, setError] = createState("");
+  const [busy, setBusy] = createState(false);
   let restoreFocus: Gtk.Widget | null = null;
   let poll = 0;
   let debounce = 0;
@@ -44,7 +48,7 @@ export default function ClipboardManager() {
   let refreshing = false;
   let lastOutput = "";
   let lastQuery = "";
-  let rows: Widget.Button[] = [];
+  let rows: Gtk.Button[] = [];
   let removal: SelectionPosition | null = null;
   let focusIdle = 0;
   let previewRows: PreviewRow[] = [];
@@ -84,7 +88,8 @@ export default function ClipboardManager() {
             }
           }
           previewCache.set(job.entry.id, pixbuf);
-          if (job.alive && pixbuf) job.image.set_from_pixbuf(pixbuf);
+          if (job.alive && pixbuf)
+            job.image.set_from_paintable(Gdk.Texture.new_for_pixbuf(pixbuf));
         } catch {
           // Missing, deleted, unsupported, or invalid media keeps its type icon.
           if (epoch === previewEpoch) previewCache.set(job.entry.id, null);
@@ -105,14 +110,16 @@ export default function ClipboardManager() {
     const bottom = top + adjustment.get_page_size();
     for (const job of previewRows) {
       if (!job.alive || job.requested) continue;
-      const allocation = job.row.get_allocation();
+      const [allocated, bounds] = job.row.compute_bounds(resultsBox);
+      if (!allocated) continue;
+      const y = bounds.get_y();
       if (
-        job.entry.id !== selected.get() &&
-        (allocation.y + allocation.height < top || allocation.y > bottom)
+        job.entry.id !== selected.peek() &&
+        (y + bounds.get_height() < top || y > bottom)
       )
         continue;
       job.requested = true;
-      if (job.entry.id === selected.get()) previewQueue.unshift(job);
+      if (job.entry.id === selected.peek()) previewQueue.unshift(job);
       else previewQueue.push(job);
     }
     pumpPreviews();
@@ -142,13 +149,12 @@ export default function ClipboardManager() {
       const adjustment = list.get_vadjustment();
       adjustment.set_value(position.scroll);
       const index = snapshot
-        .get()
-        .entries.findIndex((item) => item.id === selected.get());
+        .peek()
+        .entries.findIndex((item) => item.id === selected.peek());
       const row = rows[index];
       if (row) {
-        if (position.focusRow && !search.has_focus) row.grab_focus();
-        const allocation = row.get_allocation();
-        adjustment.clamp_page(allocation.y, allocation.y + allocation.height);
+        if (position.focusRow && !containsFocus(search)) row.grab_focus();
+        scrollToRow(row);
       } else {
         search.grab_focus();
       }
@@ -157,7 +163,7 @@ export default function ClipboardManager() {
   }
 
   async function refresh() {
-    if (!visible() || refreshing || busy.get() || dialog.visible) return;
+    if (!visible() || refreshing || busy.peek() || dialog.visible) return;
     const current = generation;
     const query = search.text;
     refreshing = true;
@@ -168,22 +174,22 @@ export default function ClipboardManager() {
       if (output !== lastOutput || queryChanged) {
         const state = parseClipboard(output);
         const position = removal ?? {
-          ids: snapshot.get().entries.map((item) => item.id),
+          ids: snapshot.peek().entries.map((item) => item.id),
           scroll: list.get_vadjustment().get_value(),
-          focusRow: rows.some((row) => row.has_focus),
+          focusRow: rows.some((row) => containsFocus(row)),
         };
         const restore = removal !== null || position.focusRow;
         lastOutput = output;
-        selected.set(
+        setSelected(
           queryChanged
             ? (state.entries[0]?.id ?? 0)
             : selectionAfterRemoval(
                 position.ids,
                 state.entries.map((item) => item.id),
-                selected.get(),
+                selected.peek(),
               ),
         );
-        snapshot.set(state);
+        setSnapshot(state);
         lastQuery = query;
         if (queryChanged) list.get_vadjustment().set_value(0);
         else if (restore) restoreSelection(position);
@@ -191,29 +197,27 @@ export default function ClipboardManager() {
         queuePreviews();
       }
       if (
-        error.get() ===
+        error.peek() ===
         "Cannot read clipboard history. Check the clipboard service."
       )
-        error.set("");
+        setError("");
     } catch {
       if (current === generation && visible())
-        error.set(
-          "Cannot read clipboard history. Check the clipboard service.",
-        );
+        setError("Cannot read clipboard history. Check the clipboard service.");
     } finally {
       refreshing = false;
     }
   }
 
   async function run(action: string, id = 0) {
-    if (busy.get() || dialog.visible) return;
-    busy.set(true);
+    if (busy.peek() || dialog.visible) return;
+    setBusy(true);
     generation++;
     if (["delete", "older", "clear"].includes(action)) {
       removal = {
-        ids: snapshot.get().entries.map((item) => item.id),
+        ids: snapshot.peek().entries.map((item) => item.id),
         scroll: list.get_vadjustment().get_value(),
-        focusRow: !search.has_focus,
+        focusRow: !containsFocus(search),
       };
       previewEpoch++;
       previewQueue = [];
@@ -225,23 +229,23 @@ export default function ClipboardManager() {
     }
     try {
       await execAsync(["ags-clipboard", action, ...(id ? [String(id)] : [])]);
-      error.set("");
-      if (action === "copy") window.hide();
+      setError("");
+      if (action === "copy") window.set_visible(false);
     } catch {
       if (window.visible)
-        error.set(
+        setError(
           "Clipboard action failed. The entry may have expired; try again.",
         );
     } finally {
-      busy.set(false);
+      setBusy(false);
       lastOutput = "";
       void refresh();
     }
   }
 
   function confirm(action: "older" | "clear") {
-    if (busy.get() || dialog.visible) return;
-    const id = selected.get();
+    if (busy.peek() || dialog.visible) return;
+    const id = selected.peek();
     if (action === "older" && !id) return;
     generation++;
     restoreFocus = window.get_focus();
@@ -263,27 +267,32 @@ export default function ClipboardManager() {
   }
 
   function activate() {
-    if (selected.get()) void run("copy", selected.get());
+    if (selected.peek()) void run("copy", selected.peek());
+  }
+
+  function scrollToRow(row: Gtk.Button) {
+    const [allocated, bounds] = row.compute_bounds(resultsBox);
+    if (allocated) {
+      const y = bounds.get_y();
+      list.get_vadjustment().clamp_page(y, y + bounds.get_height());
+    }
   }
 
   function move(step: number) {
-    const items = snapshot.get().entries;
+    const items = snapshot.peek().entries;
     if (!items.length) return;
-    const index = items.findIndex((item) => item.id === selected.get());
+    const index = items.findIndex((item) => item.id === selected.peek());
     const next = Math.max(0, Math.min(items.length - 1, index + step));
     const item = items[next];
     if (!item) return;
-    selected.set(item.id);
-    const allocation = rows[next]?.get_allocation();
-    if (allocation)
-      list
-        .get_vadjustment()
-        .clamp_page(allocation.y, allocation.y + allocation.height);
+    setSelected(item.id);
+    const row = rows[next];
+    if (row) scrollToRow(row);
     requestPreviews();
   }
 
-  const search = new Widget.Entry({
-    className: "shell-search",
+  const search = jsx(Gtk.Entry, {
+    class: "shell-search",
     placeholderText: "Search copied text, file paths, or media types...",
     onChanged: () => {
       generation++;
@@ -298,35 +307,32 @@ export default function ClipboardManager() {
   });
 
   function button(
-    label: string | Binding<string>,
+    label: string | Accessor<string>,
     tooltip: string,
     onClicked: () => void,
   ) {
-    return new Widget.Button({
+    return jsx(Gtk.Button, {
       label,
       tooltipText: tooltip,
-      className: "shell-tool-button",
-      sensitive: bind(busy).as((value) => !value),
+      class: "shell-tool-button",
+      sensitive: busy((value) => !value),
       onClicked,
     });
   }
 
   const pause = button(
-    bind(snapshot).as((state) => (state.paused ? "Resume" : "Pause")),
+    snapshot((state) => (state.paused ? "Resume" : "Pause")),
     "Pause or resume history capture (Ctrl+P)",
     () => {
       void run("pause");
     },
   );
 
-  const list = new Widget.Scrollable({
-    className: "shell-scrollable",
-    hexpand: true,
-    vexpand: true,
-    hscroll: Gtk.PolicyType.NEVER,
-    child: new Widget.Box({
-      vertical: true,
-      children: bind(snapshot).as((state) => {
+  const resultsBox = jsx(Gtk.Box, {
+    orientation: Gtk.Orientation.VERTICAL,
+    children: With({
+      value: snapshot,
+      children: (state) => {
         previewRows = [];
         rows = state.entries.map((item) => {
           const icon = {
@@ -339,7 +345,7 @@ export default function ClipboardManager() {
           }[item.kind];
           const image = new Gtk.Image({
             visible: true,
-            icon_name: icon,
+            icon_name: iconName(icon),
             pixel_size: 24,
             halign: Gtk.Align.CENTER,
             valign: Gtk.Align.CENTER,
@@ -354,15 +360,15 @@ export default function ClipboardManager() {
               .filter(Boolean)
               .join("\n"),
             icon,
-            leading: new Widget.Box({
-              className: "shell-thumbnail",
+            leading: jsx(Gtk.Box, {
+              class: "shell-thumbnail",
               hexpand: false,
               valign: Gtk.Align.CENTER,
               children: [image],
             }),
-            selected: bind(selected).as((id) => id === item.id),
+            selected: selected((id) => id === item.id),
             onFocus: () => {
-              selected.set(item.id);
+              setSelected(item.id);
               requestPreviews();
             },
             onActivate: () => {
@@ -371,7 +377,8 @@ export default function ClipboardManager() {
           });
           if (item.kind === "image" || item.kind === "video") {
             const cached = previewCache.get(item.id);
-            if (cached) image.set_from_pixbuf(cached);
+            if (cached)
+              image.set_from_paintable(Gdk.Texture.new_for_pixbuf(cached));
             const job = {
               entry: item,
               row,
@@ -379,25 +386,35 @@ export default function ClipboardManager() {
               alive: true,
               requested: previewCache.has(item.id),
             };
-            row.connect("destroy", () => {
+            onCleanup(() => {
               job.alive = false;
             });
             previewRows.push(job);
           }
           return row;
         });
-        return [
-          ...rows,
-          new Widget.Label({
-            label: search.text
-              ? "No matching entries"
-              : "Clipboard history is empty",
-            className: "shell-hint",
-            visible: !state.entries.length,
-          }),
-        ];
-      }),
+        return jsx(Gtk.Box, {
+          orientation: Gtk.Orientation.VERTICAL,
+          children: [
+            ...rows,
+            jsx(Gtk.Label, {
+              label: search.text
+                ? "No matching entries"
+                : "Clipboard history is empty",
+              class: "shell-hint",
+              visible: !state.entries.length,
+            }),
+          ],
+        });
+      },
     }),
+  });
+  const list = jsx(Gtk.ScrolledWindow, {
+    class: "shell-scrollable",
+    hexpand: true,
+    vexpand: true,
+    hscrollbarPolicy: Gtk.PolicyType.NEVER,
+    children: resultsBox,
   });
 
   const dialog = ConfirmationDialog(() => {
@@ -405,22 +422,22 @@ export default function ClipboardManager() {
     const previous = restoreFocus;
     restoreFocus = null;
     if (visible()) {
-      if (previous?.get_sensitive() && previous.get_can_focus())
+      if (previous?.get_sensitive() && previous.get_focusable())
         previous.grab_focus();
       else search.grab_focus();
     }
   });
 
-  const content = new Widget.Box({
-    vertical: true,
+  const content = jsx(Gtk.Box, {
+    orientation: Gtk.Orientation.VERTICAL,
     children: [
       search,
-      new Widget.Box({
-        className: "shell-toolbar",
+      jsx(Gtk.Box, {
+        class: "shell-toolbar",
         children: [
           pause,
           button("Delete", "Delete selected entry (Ctrl+Delete)", () => {
-            if (selected.get()) void run("delete", selected.get());
+            if (selected.peek()) void run("delete", selected.peek());
           }),
           button(
             "Clear older",
@@ -438,18 +455,18 @@ export default function ClipboardManager() {
           ),
         ],
       }),
-      new Widget.Label({
-        label: bind(snapshot).as(
+      jsx(Gtk.Label, {
+        label: snapshot(
           (state) =>
             `${state.paused ? "Capture paused" : state.watching ? "Capture active" : "Capture unavailable"} · ${String(state.total)} entries · 24 h limit · Session storage`,
         ),
-        className: "shell-hint",
+        class: "shell-hint",
         xalign: 0,
       }),
-      new Widget.Label({
-        label: bind(error),
-        visible: bind(error).as(Boolean),
-        className: "shell-hint",
+      jsx(Gtk.Label, {
+        label: error,
+        visible: error(Boolean),
+        class: "shell-hint",
         wrap: true,
         xalign: 0,
       }),
@@ -469,10 +486,8 @@ export default function ClipboardManager() {
       return true;
     },
     initialFocus: search,
-    onKeyPress: (event) => {
-      if (dialog.handleKey(event)) return true;
-      const key = event.get_keyval()[1];
-      const modifiers = event.get_state()[1];
+    onKeyPress: (key, modifiers) => {
+      if (dialog.handleKey(key)) return true;
       const ctrl = Boolean(modifiers & Gdk.ModifierType.CONTROL_MASK);
       const shift = Boolean(modifiers & Gdk.ModifierType.SHIFT_MASK);
       if (ctrl && shift && key === Gdk.KEY_BackSpace) {
@@ -480,7 +495,7 @@ export default function ClipboardManager() {
       } else if (ctrl && shift && key === Gdk.KEY_Delete) {
         confirm("older");
       } else if (ctrl && key === Gdk.KEY_Delete) {
-        if (selected.get()) void run("delete", selected.get());
+        if (selected.peek()) void run("delete", selected.peek());
       } else if (ctrl && (key === Gdk.KEY_p || key === Gdk.KEY_P)) {
         void run("pause");
       } else if (ctrl && (key === Gdk.KEY_f || key === Gdk.KEY_F)) {
@@ -489,7 +504,7 @@ export default function ClipboardManager() {
         move(key === Gdk.KEY_Down ? 1 : -1);
       } else if (key === Gdk.KEY_Return || key === Gdk.KEY_KP_Enter) {
         // Leave focused toolbar buttons and rows to GTK.
-        if (!search.has_focus) return false;
+        if (!containsFocus(search)) return false;
         activate();
       } else {
         return false;
@@ -511,9 +526,9 @@ export default function ClipboardManager() {
       if (debounce) GLib.source_remove(debounce);
       poll = debounce = 0;
       dialog.cancel();
-      error.set("");
-      selected.set(0);
-      snapshot.set({ paused: false, watching: false, total: 0, entries: [] });
+      setError("");
+      setSelected(0);
+      setSnapshot({ paused: false, watching: false, total: 0, entries: [] });
       lastOutput = "";
       lastQuery = "";
       list.get_vadjustment().set_value(0);
@@ -529,20 +544,18 @@ export default function ClipboardManager() {
   });
   const adjustment = list.get_vadjustment();
   const scrolled = adjustment.connect("value-changed", requestPreviews);
-  list.connect("size-allocate", requestPreviews);
-  window.connect("destroy", () => {
+  const resized = adjustment.connect("changed", queuePreviews);
+  onCleanup(() => {
     if (poll) GLib.source_remove(poll);
     if (debounce) GLib.source_remove(debounce);
-    snapshot.drop();
-    selected.drop();
-    error.drop();
-    busy.drop();
+
     previewEpoch++;
     previewQueue = [];
     previewCache.clear();
     if (previewIdle) GLib.source_remove(previewIdle);
     if (focusIdle) GLib.source_remove(focusIdle);
     adjustment.disconnect(scrolled);
+    adjustment.disconnect(resized);
   });
   return window;
 }

@@ -4,8 +4,19 @@ return {
   cmd = function(dispatchers, config)
     local executable = 'typescript-language-server'
     if config.root_dir then
-      local local_cmd = config.root_dir
-        .. '/node_modules/.bin/typescript-language-server'
+      local modules = vim.fs.joinpath(config.root_dir, 'node_modules')
+      local resolved = vim.uv.fs_realpath(modules)
+      local local_cmd =
+        vim.fs.joinpath(modules, '.bin', 'typescript-language-server')
+      -- Nix-generated tooling has a wrapper with the exact Node runtime.
+      if resolved and vim.startswith(resolved, '/nix/store/') then
+        local wrapped = vim.fs.joinpath(
+          vim.fs.dirname(resolved),
+          'bin',
+          'typescript-language-server'
+        )
+        if vim.fn.executable(wrapped) == 1 then local_cmd = wrapped end
+      end
       if vim.fn.executable(local_cmd) == 1 then executable = local_cmd end
     end
     return vim.lsp.rpc.start({ executable, '--stdio' }, dispatchers)

@@ -101,6 +101,17 @@ export function activationRequest(binding: Keybinding): string | null {
   return `eval nixos_shortcuts.run(${String(id)}, ${luaString(description)})`;
 }
 
+// Hyprland 0.57 reports the Lua action's string representation rather than
+// the former __lua marker. Neither form is sufficient to authorize execution:
+// the callback ID must also be present in our compositor-side action registry.
+function isLuaDispatcher(dispatcher: string | undefined): boolean {
+  return (
+    dispatcher === "__lua" ||
+    /^HL\.Dispatcher\(.+\)$/.test(dispatcher ?? "") ||
+    /^function: 0x[0-9a-f]+$/i.test(dispatcher ?? "")
+  );
+}
+
 export function parseKeybindings(
   response: string,
   actionIds: readonly number[] = [],
@@ -139,7 +150,7 @@ export function parseKeybindings(
 
       const id = Number(binding.arg);
       const canRun =
-        binding.dispatcher === "__lua" &&
+        isLuaDispatcher(binding.dispatcher) &&
         actionIds.includes(id) &&
         !binding.submap &&
         !binding.mouse &&

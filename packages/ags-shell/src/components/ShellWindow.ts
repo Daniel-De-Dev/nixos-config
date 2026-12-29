@@ -1,4 +1,9 @@
-import { App, Astal, Gdk, Gtk, Widget } from "astal/gtk3";
+import Pango from "gi://Pango?version=1.0";
+import app from "ags/gtk4/app";
+import { Astal, Gdk, Gtk } from "ags/gtk4";
+import { createRoot, onCleanup } from "ags";
+import { DismissArea } from "./input";
+import { jsx } from "ags/gtk4/jsx-runtime";
 import GLib from "gi://GLib?version=2.0";
 
 const PANEL_SIZE = { width: 640, height: 520 };
@@ -14,7 +19,7 @@ type ShellWindowProps = {
   hint: string;
   initialFocus?: Gtk.Widget;
   onClose?: () => void;
-  onKeyPress?: (event: Gdk.Event) => boolean;
+  onKeyPress?: (key: number, modifiers: Gdk.ModifierType) => boolean;
 };
 
 export default function ShellWindow(props: ShellWindowProps) {
@@ -27,20 +32,13 @@ export default function ShellWindow(props: ShellWindowProps) {
     Astal.WindowAnchor.LEFT |
     Astal.WindowAnchor.RIGHT;
   const display = Gdk.Display.get_default();
-  let backdrops: Widget.Window[] = [];
+  let backdrops: { window: Astal.Window; dispose: () => void }[] = [];
   let backdropSync = 0;
 
   function dismissArea(vertical = false) {
-    return new Widget.EventBox({
-      hexpand: true,
-      vexpand: vertical,
-      visibleWindow: false,
-      events: Gdk.EventMask.BUTTON_PRESS_MASK,
-      onButtonPressEvent: () => {
-        if (props.onDismiss?.() !== true) window.hide();
-        return true;
-      },
-    });
+    return DismissArea(() => {
+      if (props.onDismiss?.() !== true) window.set_visible(false);
+    }, vertical);
   }
 
   function clearBackdrops() {
@@ -48,7 +46,10 @@ export default function ShellWindow(props: ShellWindowProps) {
       GLib.source_remove(backdropSync);
       backdropSync = 0;
     }
-    for (const backdrop of backdrops) backdrop.destroy();
+    for (const backdrop of backdrops) {
+      backdrop.dispose();
+      backdrop.window.destroy();
+    }
     backdrops = [];
   }
 
@@ -56,24 +57,26 @@ export default function ShellWindow(props: ShellWindowProps) {
     clearBackdrops();
     if (!window.visible || !display) return;
     const current = window.get_current_monitor();
-    for (let i = 0; i < display.get_n_monitors(); i++) {
-      const monitor = display.get_monitor(i);
-      if (!monitor || monitor === current) continue;
-      const backdrop = new Widget.Window({
-        name: `${props.name}-backdrop-${String(i)}`,
-        namespace: "nixos-shell",
-        application: App,
-        className: "shell-window",
-        visible: false,
-        gdkmonitor: monitor,
-        anchor,
-        layer: Astal.Layer.OVERLAY,
-        exclusivity: Astal.Exclusivity.IGNORE,
-        keymode: Astal.Keymode.NONE,
-        child: dismissArea(true),
+    for (const [i, monitor] of app.get_monitors().entries()) {
+      if (monitor === current) continue;
+      const backdrop = createRoot((dispose) => {
+        const window = jsx(Astal.Window, {
+          name: `${props.name}-backdrop-${String(i)}`,
+          namespace: "nixos-shell",
+          application: app,
+          class: "shell-window",
+          visible: false,
+          gdkmonitor: monitor,
+          anchor,
+          layer: Astal.Layer.OVERLAY,
+          exclusivity: Astal.Exclusivity.IGNORE,
+          keymode: Astal.Keymode.NONE,
+          children: dismissArea(true),
+        });
+        return { window, dispose };
       });
       backdrops.push(backdrop);
-      backdrop.show();
+      backdrop.window.set_visible(true);
     }
   }
 
@@ -87,71 +90,71 @@ export default function ShellWindow(props: ShellWindowProps) {
     });
   }
 
-  const panel = new Widget.Box({
-    vertical: true,
+  const panel = jsx(Gtk.Box, {
+    orientation: Gtk.Orientation.VERTICAL,
     widthRequest: PANEL_SIZE.width,
     heightRequest: PANEL_SIZE.height,
     hexpand: false,
     vexpand: false,
     halign: Gtk.Align.CENTER,
     valign: Gtk.Align.CENTER,
-    className: "shell-panel",
+    class: "shell-panel",
     children: [
-      new Widget.Box({
-        vertical: true,
-        className: "shell-header",
+      jsx(Gtk.Box, {
+        orientation: Gtk.Orientation.VERTICAL,
+        class: "shell-header",
         children: [
-          new Widget.Label({
+          jsx(Gtk.Label, {
             label: props.title,
-            truncate: true,
+            ellipsize: Pango.EllipsizeMode.END,
             xalign: 0,
-            className: "shell-heading",
+            class: "shell-heading",
           }),
-          new Widget.Label({
+          jsx(Gtk.Label, {
             label: props.subtitle,
-            truncate: true,
+            ellipsize: Pango.EllipsizeMode.END,
             xalign: 0,
-            className: "shell-subtitle",
+            class: "shell-subtitle",
           }),
         ],
       }),
       props.content,
-      new Widget.Box({
-        className: "shell-footer",
+      jsx(Gtk.Box, {
+        class: "shell-footer",
         children: [
-          new Widget.Label({
+          jsx(Gtk.Label, {
             label: props.hint,
-            truncate: true,
+            ellipsize: Pango.EllipsizeMode.END,
             xalign: 0,
-            className: "shell-hint",
+            class: "shell-hint",
           }),
         ],
       }),
     ],
   });
 
-  const layout = new Widget.Box({
-    vertical: true,
+  const layout = jsx(Gtk.Box, {
+    orientation: Gtk.Orientation.VERTICAL,
     children: [
       dismissArea(true),
-      new Widget.Box({
+      jsx(Gtk.Box, {
         children: [dismissArea(), panel, dismissArea()],
       }),
       dismissArea(true),
     ],
   });
   const overlay = new Gtk.Overlay({ visible: true });
-  overlay.add(layout);
+  overlay.set_child(layout);
   if (props.overlay) {
     overlay.add_overlay(props.overlay);
-    overlay.set_overlay_pass_through(props.overlay, false);
+    props.overlay.set_can_target(true);
   }
 
-  const window = new Widget.Window({
+  const window = jsx(Astal.Window, {
     name: props.name,
     namespace: "nixos-shell",
-    application: App,
-    className: "shell-window",
+    application: app,
+    class: "shell-window",
     visible: false,
     anchor,
     layer: Astal.Layer.OVERLAY,
@@ -169,23 +172,31 @@ export default function ShellWindow(props: ShellWindowProps) {
     },
     // Tooltips can temporarily move focus away from the layer surface. Dismiss
     // through the click backdrops, Escape, toggling, or an explicit menu action.
-    onKeyPressEvent: (self, event) => {
-      if (props.onKeyPress?.(event)) return true;
-      if (event.get_keyval()[1] === Gdk.KEY_Escape) {
-        self.hide();
-        return true;
-      }
-      return false;
+    $: (self) => {
+      self.add_controller(
+        jsx(Gtk.EventControllerKey, {
+          propagationPhase: Gtk.PropagationPhase.CAPTURE,
+          onKeyPressed: (_, key, _keycode, modifiers) => {
+            if (props.onKeyPress?.(key, modifiers)) return true;
+            if (key === Gdk.KEY_Escape) {
+              self.set_visible(false);
+              return true;
+            }
+            return false;
+          },
+        }),
+      );
     },
-    child: overlay,
+    children: overlay,
   });
 
-  const added = display?.connect("monitor-added", queueBackdrops);
-  const removed = display?.connect("monitor-removed", queueBackdrops);
-  window.connect("destroy", () => {
+  // AGS forwards Gdk.Display's monitor-list changes as a property notification.
+  const changed = app.connect("notify", (_, property) => {
+    if (property.name === "monitors") queueBackdrops();
+  });
+  onCleanup(() => {
     clearBackdrops();
-    if (added) display?.disconnect(added);
-    if (removed) display?.disconnect(removed);
+    app.disconnect(changed);
   });
   return window;
 }

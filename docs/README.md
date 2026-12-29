@@ -27,6 +27,7 @@ Governs global NixOS configuration. Applies to entire repository.
   - [Secure Boot and encrypted hibernation](guides/secure-boot-hibernation.md)
   - [Host monitor configuration](guides/monitors.md)
   - [OpenConnect VPN](guides/vpn.md)
+  - [AGS desktop shell development](guides/ags-development.md)
 
 # 3. Reading Order
 

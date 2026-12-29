@@ -1,83 +1,120 @@
-import { App, Gtk, Widget } from "astal/gtk3";
-import Hyprland from "gi://AstalHyprland";
+import { Gdk, Gtk } from "ags/gtk4";
+import { jsx } from "ags/gtk4/jsx-runtime";
 import GLib from "gi://GLib?version=2.0";
-import { Variable, bind } from "astal";
+import {
+  createState,
+  createComputed,
+  onCleanup,
+  With,
+  type Accessor,
+} from "ags";
+import { exec, execAsync } from "ags/process";
 import ActionRow from "../components/ActionRow";
 import ShellWindow from "../components/ShellWindow";
 import { fuzzyRank } from "../lib/search";
+import { focusRequest, parseClients, type Client } from "../lib/hyprland";
 
-function getIcon(cls: string) {
-  if (!cls) return "image-x-generic";
-  return Gtk.IconTheme.get_default().has_icon(cls) ? cls : "image-x-generic";
-}
-
-function focusClient(client: Hyprland.Client) {
-  const window = App.get_window("window-switcher");
-  const selector = JSON.stringify(`address:0x${client.address}`);
-
-  window?.hide();
-  GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
-    // Astal's focus helper uses legacy IPC; Lua sessions need a Lua dispatcher.
-    const response = Hyprland.get_default().message(
-      `dispatch hl.dsp.focus({ window = ${selector} })`,
-    );
-    if (response.trim() !== "ok") {
-      console.error(`Cannot focus window ${client.address}: ${response}`);
-      window?.show();
-    }
-    return GLib.SOURCE_REMOVE;
-  });
-}
-
-function ClientItem(client: Hyprland.Client) {
-  return ActionRow({
-    title: client.title || client.class,
-    description: client.class,
-    icon: getIcon(client.class),
-    onActivate: () => {
-      focusClient(client);
-    },
-  });
-}
-
-export default function WindowSwitcher() {
-  const hypr = Hyprland.get_default();
-  const query = Variable("");
-  const matches = Variable.derive(
-    [bind(hypr, "clients"), query],
-    (clients, q) => fuzzyRank(clients, q, (c) => `${c.title} ${c.class}`),
+export default function WindowSwitcher(events: Accessor<{ name: string }>) {
+  const [query, setQuery] = createState("");
+  const [clients, setClients] = createState<Client[]>([]);
+  const [error, setError] = createState("");
+  const matches = createComputed(() =>
+    fuzzyRank(
+      clients(),
+      query(),
+      (client) => `${client.title} ${client.class}`,
+    ),
   );
+  let lastClients = "";
+  let pending = 0;
+  let focusing = false;
 
-  const SearchInput = new Widget.Entry({
-    className: "shell-search window-switcher-search",
+  function refresh() {
+    try {
+      const current = parseClients(exec(["hyprctl", "-j", "clients"]));
+      const serialized = JSON.stringify(current);
+      if (lastClients !== serialized) {
+        lastClients = serialized;
+        setClients(current);
+      }
+      setError("");
+    } catch (err) {
+      lastClients = "";
+      setClients([]);
+      setError("Cannot read open windows. See the AGS service journal.");
+      console.error("Cannot read Hyprland clients:", err);
+    }
+  }
+
+  function focusClient(client?: Client) {
+    if (!client || focusing) return;
+    focusing = true;
+    window.set_visible(false);
+    const focus = async () => {
+      try {
+        Gdk.Display.get_default()?.sync();
+        const response = await execAsync([
+          "hyprctl",
+          "dispatch",
+          focusRequest(client),
+        ]);
+        if (response.trim() !== "ok") throw new Error(response);
+      } catch (err) {
+        console.error(`Cannot focus window ${client.address}:`, err);
+        window.set_visible(true);
+        setError("Cannot focus this window. It may have closed.");
+      } finally {
+        focusing = false;
+      }
+    };
+    GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+      void focus();
+      return GLib.SOURCE_REMOVE;
+    });
+  }
+
+  const search = jsx(Gtk.Entry, {
+    class: "shell-search window-switcher-search",
     placeholderText: "Search open windows...",
     onChanged: (self) => {
-      query.set(self.text);
+      setQuery(self.text);
     },
     onActivate: () => {
-      const first = matches.get()[0];
-
-      if (first) {
-        focusClient(first);
-      }
+      focusClient(matches.peek()[0]);
     },
   });
 
-  const ClientList = new Widget.Scrollable({
-    className: "shell-scrollable",
+  const list = jsx(Gtk.ScrolledWindow, {
+    class: "shell-scrollable",
     hexpand: true,
     vexpand: true,
-    child: new Widget.Box({
-      vertical: true,
-      className: "window-switcher-list",
-      children: bind(matches).as((clients) => [
-        ...clients.map(ClientItem),
-        new Widget.Label({
-          label: "No matching windows",
-          className: "window-switcher-empty",
-          visible: clients.length === 0,
-        }),
-      ]),
+    children: jsx(Gtk.Box, {
+      orientation: Gtk.Orientation.VERTICAL,
+      children: With({
+        value: matches,
+        children: (items) =>
+          jsx(Gtk.Box, {
+            orientation: Gtk.Orientation.VERTICAL,
+            class: "window-switcher-list",
+            children: [
+              ...items.map((client) =>
+                ActionRow({
+                  title: client.title || client.class,
+                  description: client.class,
+                  icon: client.class,
+                  onActivate: () => {
+                    focusClient(client);
+                  },
+                }),
+              ),
+              jsx(Gtk.Label, {
+                label: "No matching windows",
+                class: "window-switcher-empty",
+                visible: items.length === 0,
+              }),
+            ],
+          }),
+      }),
     }),
   });
 
@@ -86,20 +123,52 @@ export default function WindowSwitcher() {
     title: "Open windows",
     subtitle: "Fuzzy search by title or application",
     hint: "Enter to switch · Esc to close",
-    initialFocus: SearchInput,
+    initialFocus: search,
     onClose: () => {
-      SearchInput.text = "";
-      query.set("");
-      ClientList.get_vadjustment().set_value(0);
+      search.text = "";
+      setQuery("");
+      setError("");
+      list.get_vadjustment().set_value(0);
     },
-    content: new Widget.Box({
-      vertical: true,
-      children: [SearchInput, ClientList],
+    content: jsx(Gtk.Box, {
+      orientation: Gtk.Orientation.VERTICAL,
+      children: [
+        search,
+        jsx(Gtk.Label, {
+          label: error,
+          visible: error(Boolean),
+          class: "shell-hint",
+          wrap: true,
+        }),
+        list,
+      ],
     }),
   });
-  window.connect("destroy", () => {
-    matches.drop();
-    query.drop();
+  window.connect("map", refresh);
+  const unsubscribe = events.subscribe(() => {
+    if (
+      !window.visible ||
+      pending ||
+      ![
+        "connected",
+        "openwindow",
+        "closewindow",
+        "windowtitle",
+        "windowtitlev2",
+        "configreloaded",
+      ].includes(events.peek().name)
+    )
+      return;
+    // Coalesce events generated by the same compositor operation.
+    pending = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => {
+      pending = 0;
+      if (window.visible) refresh();
+      return GLib.SOURCE_REMOVE;
+    });
+  });
+  onCleanup(() => {
+    unsubscribe();
+    if (pending) GLib.source_remove(pending);
   });
   return window;
 }

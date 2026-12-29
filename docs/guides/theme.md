@@ -56,7 +56,7 @@ marks keyboard focus and blue is reserved for interactive emphasis.
 
 ## Packaging and Validation
 
-The package builds JavaScript from TypeScript sources only. Nix generates a
+The upstream AGS v3 CLI bundles the GTK4 shell from TypeScript sources. Nix generates a
 separate stylesheet and a small launcher sets `AGS_SHELL_STYLE` to its immutable
 store path. Changes to TypeScript rebuild the bundle. Include additional asset
 types in the source fileset if future widgets require them.
@@ -67,7 +67,7 @@ the package with `config.my.theme`, so per-host values also reach AGS. A custom
 
 The `checks.<system>.theme` check validates theme overrides, rejected inputs,
 stylesheet generation, and theme-independent bundle identity. Build AGS and
-run `nix flake check`, including the public privacy-fixture override when needed.
+run `nix flake check`, including the public privacy-fixture override when needed. See [AGS development](ags-development.md) for the editor and runtime workflow.
 After rebuilding the host, restart `systemctl --user restart ags.service` and
 check search, Enter, clicking a result, and Escape in the real session.
 
@@ -77,7 +77,7 @@ check search, Enter, clicking a result, and Escape in the real session.
 - [Carbon semantic color tokens](https://www.carbondesignsystem.com/building-blocks/foundations/color/tokens)
 - [Carbon typography](https://www.carbondesignsystem.com/building-blocks/foundations/typography)
 - [Carbon spacing](https://www.carbondesignsystem.com/building-blocks/foundations/spacing/overview)
-- [GTK3 CSS and symbolic colors](https://docs.gtk.org/gtk3/css-overview.html)
-- [Astal GTK3 theming and stylesheet paths](https://aylur.github.io/astal-legacy-docs/guide/typescript/theming)
+- [GTK4 CSS](https://docs.gtk.org/gtk4/css-overview.html)
+- [AGS theming](https://aylur.github.io/ags/guide/theming.html)
 - [Chromium's BrowserThemeColor policy](https://chromeenterprise.google/policies/browser-theme-color/)
 - [Brave's Linux policy location](https://support.brave.app/hc/en-us/articles/360039248271-Group-Policy)

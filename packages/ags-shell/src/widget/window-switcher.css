@@ -8,5 +8,5 @@
 
 .window-switcher-empty {
   padding: var(--spacing-xl);
-  color: @theme_textMuted;
+  color: var(--color-textMuted);
 }

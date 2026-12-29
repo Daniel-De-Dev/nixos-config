@@ -1,9 +1,14 @@
-# Render GTK3 CSS from the shared theme without embedding it in JavaScript.
+# Render GTK4 CSS from the shared theme without embedding it in JavaScript.
 { lib, theme }:
 let
   values = {
     fontSans = builtins.toJSON theme.fonts.sans;
+    # 0xa6 / 255 preserves the existing approximately 65% modal scrim.
+    color-overlayScrim = "${theme.colors.overlay}a6";
   }
+  // lib.mapAttrs' (
+    name: value: lib.nameValuePair "color-${name}" value
+  ) theme.colors
   // lib.mapAttrs' (
     name: value: lib.nameValuePair "fontSize-${name}" "${toString value}px"
   ) theme.fontSizes
@@ -14,12 +19,6 @@ let
     builtins.attrNames values
   )) (builtins.attrValues values);
 in
-lib.concatStringsSep "\n" (
-  lib.mapAttrsToList (
-    name: value: "@define-color theme_${name} ${value};"
-  ) theme.colors
-)
-+ "\n"
-+ render (builtins.readFile ./src/style.css)
+render (builtins.readFile ./src/style.css)
 + "\n"
 + render (builtins.readFile ./src/widget/window-switcher.css)

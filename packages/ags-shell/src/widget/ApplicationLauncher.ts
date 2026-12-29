@@ -1,8 +1,10 @@
-import { Gdk, Widget } from "astal/gtk3";
+import { Gdk, Gtk } from "ags/gtk4";
+import { jsx } from "ags/gtk4/jsx-runtime";
 import Gio from "gi://Gio?version=2.0";
 import GioUnix from "gi://GioUnix?version=2.0";
 import GLib from "gi://GLib?version=2.0";
-import { Variable, bind, execAsync } from "astal";
+import { createState, createComputed, With, onCleanup } from "ags";
+import { execAsync } from "ags/process";
 import ActionRow from "../components/ActionRow";
 import ShellWindow from "../components/ShellWindow";
 import { indexApplications, type Application } from "../lib/applications";
@@ -15,21 +17,23 @@ export default function ApplicationLauncher() {
   const logHint = directLaunch
     ? "See the terminal that started the preview."
     : "See the AGS service journal.";
-  const query = Variable("");
-  const applications = Variable<Application<Gio.AppInfo>[]>([]);
-  const error = Variable("");
+  const [query, setQuery] = createState("");
+  const [applications, setApplications] = createState<
+    Application<Gio.AppInfo>[]
+  >([]);
+  const [error, setError] = createState("");
   let launching = false;
-  const matches = Variable.derive([applications, query], (items, q) =>
-    fuzzyRank(items, q, (item) => item.searchText),
+  const matches = createComputed(() =>
+    fuzzyRank(applications(), query(), (item) => item.searchText),
   );
 
   function refresh() {
     try {
-      applications.set(indexApplications(Gio.AppInfo.get_all()));
-      error.set("");
+      setApplications(indexApplications(Gio.AppInfo.get_all()));
+      setError("");
     } catch (err) {
-      applications.set([]);
-      error.set(`Cannot read installed applications. ${logHint}`);
+      setApplications([]);
+      setError(`Cannot read installed applications. ${logHint}`);
       console.error("Cannot read installed applications:", err);
     }
   }
@@ -38,7 +42,7 @@ export default function ApplicationLauncher() {
     if (!application || launching) return;
     const display = Gdk.Display.get_default();
     launching = true;
-    window.hide();
+    window.set_visible(false);
     const start = async () => {
       try {
         display?.sync();
@@ -73,8 +77,8 @@ export default function ApplicationLauncher() {
           `Cannot launch ${application.id || application.name}:`,
           err,
         );
-        window.show();
-        error.set(`Cannot start ${application.name}. ${logHint}`);
+        window.set_visible(true);
+        setError(`Cannot start ${application.name}. ${logHint}`);
       } finally {
         launching = false;
       }
@@ -85,47 +89,54 @@ export default function ApplicationLauncher() {
     });
   }
 
-  const search = new Widget.Entry({
-    className: "shell-search",
+  const search = jsx(Gtk.Entry, {
+    class: "shell-search",
     placeholderText: "Search applications...",
     onChanged: (self) => {
-      query.set(self.text);
+      setQuery(self.text);
     },
     onActivate: () => {
-      launch(matches.get()[0]);
+      launch(matches.peek()[0]);
     },
   });
-  const list = new Widget.Scrollable({
-    className: "shell-scrollable",
+  const list = jsx(Gtk.ScrolledWindow, {
+    class: "shell-scrollable",
     hexpand: true,
     vexpand: true,
-    child: new Widget.Box({
-      vertical: true,
-      children: bind(matches).as((items) => [
-        ...items.slice(0, MAX_RESULTS).map((application) =>
-          ActionRow({
-            title: application.name,
-            description: application.description,
-            icon:
-              application.info.get_icon() ??
-              Gio.ThemedIcon.new("application-x-executable"),
-            onActivate: () => {
-              launch(application);
-            },
+    children: jsx(Gtk.Box, {
+      orientation: Gtk.Orientation.VERTICAL,
+      children: With({
+        value: matches,
+        children: (items) =>
+          jsx(Gtk.Box, {
+            orientation: Gtk.Orientation.VERTICAL,
+            children: [
+              ...items.slice(0, MAX_RESULTS).map((application) =>
+                ActionRow({
+                  title: application.name,
+                  description: application.description,
+                  icon:
+                    application.info.get_icon() ??
+                    Gio.ThemedIcon.new("application-x-executable"),
+                  onActivate: () => {
+                    launch(application);
+                  },
+                }),
+              ),
+              jsx(Gtk.Label, {
+                label: "No matching applications",
+                class: "shell-hint",
+                visible: items.length === 0,
+              }),
+              jsx(Gtk.Label, {
+                label: `Showing the first ${String(MAX_RESULTS)} of ${String(items.length)} applications. Type to narrow your search.`,
+                class: "shell-hint",
+                wrap: true,
+                visible: items.length > MAX_RESULTS,
+              }),
+            ],
           }),
-        ),
-        new Widget.Label({
-          label: "No matching applications",
-          className: "shell-hint",
-          visible: items.length === 0,
-        }),
-        new Widget.Label({
-          label: `Showing the first ${String(MAX_RESULTS)} of ${String(items.length)} applications. Type to narrow your search.`,
-          className: "shell-hint",
-          wrap: true,
-          visible: items.length > MAX_RESULTS,
-        }),
-      ]),
+      }),
     }),
   });
   const window = ShellWindow({
@@ -136,18 +147,18 @@ export default function ApplicationLauncher() {
     initialFocus: search,
     onClose: () => {
       search.text = "";
-      query.set("");
-      error.set("");
+      setQuery("");
+      setError("");
       list.get_vadjustment().set_value(0);
     },
-    content: new Widget.Box({
-      vertical: true,
+    content: jsx(Gtk.Box, {
+      orientation: Gtk.Orientation.VERTICAL,
       children: [
         search,
-        new Widget.Label({
-          label: bind(error),
-          visible: bind(error).as(Boolean),
-          className: "shell-hint",
+        jsx(Gtk.Label, {
+          label: error,
+          visible: error(Boolean),
+          class: "shell-hint",
           wrap: true,
         }),
         list,
@@ -159,12 +170,8 @@ export default function ApplicationLauncher() {
   const changed = monitor.connect("changed", () => {
     if (window.visible) refresh();
   });
-  window.connect("destroy", () => {
+  onCleanup(() => {
     monitor.disconnect(changed);
-    matches.drop();
-    applications.drop();
-    query.drop();
-    error.drop();
   });
   return window;
 }

@@ -4,14 +4,17 @@
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
 
-    # TODO: Migrate the custom desktop shell to upstream AGS v3.
-    # AGS/Astal were removed from nixpkgs. Port the existing widgets,
-    # bundling and TypeScript tooling to the upstream flake.
-    # Until then, retain the isolated AGS/Astal v2 compatibility pin.
+    # Use upstream AGS v3 and Astal, sharing the system's nixpkgs.
+    astal = {
+      url = "github:aylur/astal";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
 
-    # AGS v2 and Astal were removed from nixpkgs. Keep their last working
-    # package set isolated until the custom shell is migrated to upstream AGS v3.
-    nixpkgs-ags.url = "github:nixos/nixpkgs/3ec636362e1816bc2f0888fa0fa2c69f1bc9e504";
+    ags = {
+      url = "github:Aylur/ags";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.astal.follows = "astal";
+    };
 
     flake-parts.url = "github:hercules-ci/flake-parts";
 

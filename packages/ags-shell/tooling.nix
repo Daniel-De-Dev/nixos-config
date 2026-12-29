@@ -1,5 +1,6 @@
 {
   lib,
+  ags,
   astal,
   buildNpmPackage,
   makeWrapper,
@@ -7,12 +8,11 @@
   symlinkJoin,
   glib,
   gobject-introspection,
-  gtk3,
   gtk4,
+  vscode-langservers-extracted,
 }:
 let
-  # Use the same introspection files as the pinned runtime, including transitive
-  # GTK dependencies. Astal's shared application declarations refer to both GTKs.
+  # Generate declarations from the same GTK4/Astal GIRs used by the bundle.
   dependenciesOf =
     package:
     [ (lib.getDev package) ]
@@ -21,13 +21,10 @@ let
     name = "ags-shell-gir-files";
     paths = lib.unique (
       lib.concatMap dependenciesOf [
-        astal.astal3
         astal.astal4
-        astal.hyprland
         astal.io
         glib
         gobject-introspection
-        gtk3
         gtk4
       ]
     );
@@ -51,7 +48,7 @@ buildNpmPackage {
 
   buildPhase = ''
     runHook preBuild
-    node generate-types.mjs ${astal.gjs}/share/astal/gjs ${girFiles}/share/gir-1.0
+    node generate-types.mjs ${ags.jsPackage} ${girFiles}/share/gir-1.0
     runHook postBuild
   '';
 
@@ -63,6 +60,9 @@ buildNpmPackage {
       makeWrapper "$out/node_modules/.bin/$command" "$out/bin/$command" \
         --prefix PATH : ${lib.makeBinPath [ nodejs_24 ]}
     done
+    ln -s ${nodejs_24}/bin/node "$out/bin/node"
+    ln -s ${vscode-langservers-extracted}/bin/vscode-eslint-language-server \
+      "$out/bin/vscode-eslint-language-server"
     runHook postInstall
   '';
 }

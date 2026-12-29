@@ -1,7 +1,15 @@
-import { Gdk, Widget } from "astal/gtk3";
-import Hyprland from "gi://AstalHyprland";
+import Pango from "gi://Pango?version=1.0";
+import { Gdk, Gtk } from "ags/gtk4";
+import { jsx } from "ags/gtk4/jsx-runtime";
 import GLib from "gi://GLib?version=2.0";
-import { Variable, bind } from "astal";
+import {
+  createState,
+  createComputed,
+  With,
+  onCleanup,
+  type Accessor,
+} from "ags";
+import { exec } from "ags/process";
 import ShellWindow from "../components/ShellWindow";
 import { fuzzyRank } from "../lib/search";
 import {
@@ -15,8 +23,8 @@ function BindingItem(
   binding: Keybinding,
   activate: (binding: Keybinding) => void,
 ) {
-  return new Widget.Button({
-    className: "shell-action-row",
+  return jsx(Gtk.Button, {
+    class: "shell-action-row",
     sensitive: Boolean(binding.action),
     tooltipText: binding.action
       ? "Run once"
@@ -24,17 +32,17 @@ function BindingItem(
     onClicked: () => {
       activate(binding);
     },
-    child: new Widget.Box({
-      vertical: true,
+    children: jsx(Gtk.Box, {
+      orientation: Gtk.Orientation.VERTICAL,
       children: [
-        new Widget.Label({
+        jsx(Gtk.Label, {
           label: binding.description,
           tooltipText: binding.description,
-          className: "shell-item-title",
+          class: "shell-item-title",
           xalign: 0,
-          truncate: true,
+          ellipsize: Pango.EllipsizeMode.END,
         }),
-        new Widget.Label({
+        jsx(Gtk.Label, {
           label: [
             binding.shortcut,
             binding.context,
@@ -42,7 +50,7 @@ function BindingItem(
           ]
             .filter(Boolean)
             .join(" · "),
-          className: "shell-item-description",
+          class: "shell-item-description",
           xalign: 0,
         }),
       ],
@@ -50,16 +58,15 @@ function BindingItem(
   });
 }
 
-export default function KeybindingSearch() {
-  const hypr = Hyprland.get_default();
-  const query = Variable("");
-  const bindings = Variable<Keybinding[]>([]);
-  const error = Variable("");
+export default function KeybindingSearch(events: Accessor<{ name: string }>) {
+  const [query, setQuery] = createState("");
+  const [bindings, setBindings] = createState<Keybinding[]>([]);
+  const [error, setError] = createState("");
   let running = false;
-  const matches = Variable.derive([bindings, query], (items, q) =>
+  const matches = createComputed(() =>
     fuzzyRank(
-      items,
-      q,
+      bindings(),
+      query(),
       (item) => `${item.description} ${item.shortcut} ${item.context}`,
     ),
   );
@@ -67,15 +74,17 @@ export default function KeybindingSearch() {
   function refresh() {
     try {
       const ids = parseActionIds(
-        hypr.message(
-          "repl return nixos_shortcuts and nixos_shortcuts.list() or '[]'",
-        ),
+        exec([
+          "hyprctl",
+          "repl",
+          "return nixos_shortcuts and nixos_shortcuts.list() or '[]'",
+        ]),
       );
-      bindings.set(parseKeybindings(hypr.message("j/binds"), ids));
-      error.set("");
+      setBindings(parseKeybindings(exec(["hyprctl", "-j", "binds"]), ids));
+      setError("");
     } catch (err) {
-      bindings.set([]);
-      error.set("Cannot read Hyprland bindings. See the AGS service journal.");
+      setBindings([]);
+      setError("Cannot read Hyprland bindings. See the AGS service journal.");
       console.error("Cannot read Hyprland bindings:", err);
     }
   }
@@ -84,17 +93,21 @@ export default function KeybindingSearch() {
     const request = binding && activationRequest(binding);
     if (!request || running) return;
     running = true;
-    window.hide();
+    window.set_visible(false);
     GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
       try {
         // Finish unmapping the layer surfaces before acting on the focused client.
         Gdk.Display.get_default()?.sync();
-        const response = hypr.message(request);
+        const response = exec([
+          "hyprctl",
+          "eval",
+          request.slice("eval ".length),
+        ]);
         if (response.trim() !== "ok") throw new Error(response);
       } catch (err) {
         console.error("Cannot run shortcut:", err);
-        window.show();
-        error.set(
+        window.set_visible(true);
+        setError(
           "Cannot run this shortcut. Reopen search to refresh, or check the AGS journal.",
         );
       } finally {
@@ -104,34 +117,39 @@ export default function KeybindingSearch() {
     });
   }
 
-  const search = new Widget.Entry({
-    className: "shell-search",
+  const search = jsx(Gtk.Entry, {
+    class: "shell-search",
     placeholderText: "Search descriptions or shortcuts...",
     onChanged: (self) => {
-      query.set(self.text);
+      setQuery(self.text);
     },
     onActivate: () => {
-      activate(matches.get()[0]);
+      activate(matches.peek()[0]);
     },
   });
-  const results = new Widget.Box({
-    vertical: true,
-    children: bind(matches).as((items) =>
-      items.map((item) => BindingItem(item, activate)),
-    ),
+  const results = jsx(Gtk.Box, {
+    orientation: Gtk.Orientation.VERTICAL,
+    children: With({
+      value: matches,
+      children: (items) =>
+        jsx(Gtk.Box, {
+          orientation: Gtk.Orientation.VERTICAL,
+          children: items.map((item) => BindingItem(item, activate)),
+        }),
+    }),
   });
-  const list = new Widget.Scrollable({
-    className: "shell-scrollable",
+  const list = jsx(Gtk.ScrolledWindow, {
+    class: "shell-scrollable",
     hexpand: true,
     vexpand: true,
-    child: new Widget.Box({
-      vertical: true,
+    children: jsx(Gtk.Box, {
+      orientation: Gtk.Orientation.VERTICAL,
       children: [
         results,
-        new Widget.Label({
+        jsx(Gtk.Label, {
           label: "No matching bindings",
-          visible: bind(matches).as((items) => items.length === 0),
-          className: "shell-hint",
+          visible: matches((items) => items.length === 0),
+          class: "shell-hint",
           wrap: true,
         }),
       ],
@@ -145,18 +163,18 @@ export default function KeybindingSearch() {
     initialFocus: search,
     onClose: () => {
       search.text = "";
-      query.set("");
-      error.set("");
+      setQuery("");
+      setError("");
       list.get_vadjustment().set_value(0);
     },
-    content: new Widget.Box({
-      vertical: true,
+    content: jsx(Gtk.Box, {
+      orientation: Gtk.Orientation.VERTICAL,
       children: [
         search,
-        new Widget.Label({
-          label: bind(error),
-          visible: bind(error).as(Boolean),
-          className: "shell-hint",
+        jsx(Gtk.Label, {
+          label: error,
+          visible: error(Boolean),
+          class: "shell-hint",
           wrap: true,
         }),
         list,
@@ -164,15 +182,14 @@ export default function KeybindingSearch() {
     }),
   });
   window.connect("map", refresh);
-  const reload = hypr.connect("config-reloaded", () => {
-    if (window.visible) refresh();
-  });
-  window.connect("destroy", () => {
-    hypr.disconnect(reload);
-    matches.drop();
-    bindings.drop();
-    query.drop();
-    error.drop();
-  });
+  onCleanup(
+    events.subscribe(() => {
+      if (
+        window.visible &&
+        ["connected", "configreloaded"].includes(events.peek().name)
+      )
+        refresh();
+    }),
+  );
   return window;
 }

@@ -74,16 +74,16 @@ lib.runTests {
   };
   testOverridesReachStylesheet = {
     expr = lib.all (part: lib.hasInfix part css) [
-      "@define-color theme_accent #ff00ff;"
-      "@define-color theme_surfaceAlternate #454545;"
-      "@define-color theme_danger #ba0000;"
+      "border-left-color: #ff00ff;"
+      "background-color: #454545;"
+      "background-color: #ba0000;"
       ''font-family: "Noto Sans", sans-serif;''
       "padding: 0 20px;"
     ];
     expected = true;
   };
   testNoUnresolvedPlaceholders = {
-    expr = !(lib.hasInfix "var(--" css);
+    expr = !(lib.hasInfix "var(--" css || lib.hasInfix "@define-color" css);
     expected = true;
   };
   testThemeKeepsBundle = {
@@ -97,14 +97,12 @@ lib.runTests {
     expected = true;
   };
   testDefaultStylesheetUsesSharedColors = {
-    expr =
-      lib.hasInfix "@define-color theme_background ${defaults.colors.background};"
-        (
-          import ../packages/ags-shell/style.nix {
-            inherit lib;
-            theme = defaults;
-          }
-        );
+    expr = lib.hasInfix "background-color: ${defaults.colors.background};" (
+      import ../packages/ags-shell/style.nix {
+        inherit lib;
+        theme = defaults;
+      }
+    );
     expected = true;
   };
 }

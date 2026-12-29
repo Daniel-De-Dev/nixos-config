@@ -113,6 +113,54 @@ test("only actions advertised by the compositor can run", () => {
   );
 });
 
+test("Hyprland 0.57 exposes registered dispatcher names instead of __lua", () => {
+  const description = "Applications: Open terminal [SUPER + RETURN]";
+  const raw = JSON.stringify([
+    {
+      locked: false,
+      mouse: false,
+      release: false,
+      repeat: false,
+      longPress: false,
+      modmask: 64,
+      submap: "",
+      key: "RETURN",
+      keycode: 0,
+      catch_all: false,
+      description,
+      dispatcher: "HL.Dispatcher(exec_cmd)",
+      arg: "7",
+    },
+    {
+      description: "Reset zoom [SUPER + SHIFT + Z]",
+      dispatcher: "function: 0x7f308123abcd",
+      arg: "10",
+    },
+    {
+      description: "External action",
+      dispatcher: "HL.Dispatcher(exec_cmd)",
+      arg: "13",
+    },
+    {
+      description: "Legacy numeric argument",
+      dispatcher: "exec",
+      arg: "7",
+    },
+  ]);
+  const rows = parseKeybindings(raw, parseActionIds("[7,10]"));
+  const terminal = rows.find(
+    (row) => row.description === "Applications: Open terminal",
+  );
+  const zoom = rows.find((row) => row.description === "Reset zoom");
+  assert.deepEqual(terminal.action, { id: 7, description });
+  assert.equal(
+    activationRequest(terminal),
+    'eval nixos_shortcuts.run(7, "Applications: Open terminal [SUPER + RETURN]")',
+  );
+  assert.ok(activationRequest(zoom));
+  assert.equal(rows.filter((row) => row.action).length, 2);
+});
+
 test("input-dependent bindings cannot run even if an ID is advertised", () => {
   for (const flags of [
     { mouse: true },
@@ -121,11 +169,13 @@ test("input-dependent bindings cannot run even if an ID is advertised", () => {
     { catch_all: true },
     { submap: "resize" },
   ]) {
-    const [row] = parseKeybindings(
-      JSON.stringify([{ dispatcher: "__lua", arg: "12", ...flags }]),
-      [12],
-    );
-    assert.equal(activationRequest(row), null);
+    for (const dispatcher of ["__lua", "HL.Dispatcher(exec_cmd)"]) {
+      const [row] = parseKeybindings(
+        JSON.stringify([{ dispatcher, arg: "12", ...flags }]),
+        [12],
+      );
+      assert.equal(activationRequest(row), null);
+    }
   }
   const [repeat] = parseKeybindings(
     JSON.stringify([

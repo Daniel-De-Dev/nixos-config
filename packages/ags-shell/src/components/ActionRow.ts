@@ -1,5 +1,8 @@
-import { Gtk, Widget } from "astal/gtk3";
-import { type Binding } from "astal";
+import Pango from "gi://Pango?version=1.0";
+import { Gtk } from "ags/gtk4";
+import { type Accessor } from "ags";
+import { jsx } from "ags/gtk4/jsx-runtime";
+import { iconName } from "./icons";
 import type Gio from "gi://Gio?version=2.0";
 
 type ActionRowProps = {
@@ -8,17 +11,17 @@ type ActionRowProps = {
   icon: string | Gio.Icon;
   leading?: Gtk.Widget;
   tooltip?: string;
-  visible?: boolean | Binding<boolean>;
-  selected?: boolean | Binding<boolean>;
+  visible?: boolean | Accessor<boolean>;
+  selected?: boolean | Accessor<boolean>;
   onFocus?: () => void;
   onActivate: () => void;
 };
 
 export default function ActionRow(props: ActionRowProps) {
-  return new Widget.Button({
-    className:
-      typeof props.selected === "object"
-        ? props.selected.as((selected) =>
+  return jsx(Gtk.Button, {
+    class:
+      typeof props.selected === "function"
+        ? props.selected((selected) =>
             selected ? "shell-action-row selected" : "shell-action-row",
           )
         : props.selected
@@ -27,34 +30,40 @@ export default function ActionRow(props: ActionRowProps) {
     visible: props.visible ?? true,
     tooltipText: props.tooltip ?? props.title,
     onClicked: props.onActivate,
-    onFocusInEvent: () => {
-      props.onFocus?.();
-      return false;
+    $: (self) => {
+      self.add_controller(
+        jsx(Gtk.EventControllerFocus, {
+          onEnter: () => {
+            props.onFocus?.();
+          },
+        }),
+      );
     },
-    child: new Widget.Box({
+    children: jsx(Gtk.Box, {
       children: [
         props.leading ??
-          new Widget.Icon({
+          jsx(Gtk.Image, {
             ...(typeof props.icon === "string"
-              ? { icon: props.icon }
+              ? { iconName: iconName(props.icon) }
               : { gicon: props.icon }),
-            className: "shell-item-icon",
+            class: "shell-item-icon",
+            pixelSize: 24,
           }),
-        new Widget.Box({
-          vertical: true,
+        jsx(Gtk.Box, {
+          orientation: Gtk.Orientation.VERTICAL,
           hexpand: true,
           children: [
-            new Widget.Label({
+            jsx(Gtk.Label, {
               label: props.title,
-              truncate: true,
+              ellipsize: Pango.EllipsizeMode.END,
               xalign: 0,
-              className: "shell-item-title",
+              class: "shell-item-title",
             }),
-            new Widget.Label({
+            jsx(Gtk.Label, {
               label: props.description,
-              truncate: true,
+              ellipsize: Pango.EllipsizeMode.END,
               xalign: 0,
-              className: "shell-item-description",
+              class: "shell-item-description",
             }),
           ],
         }),
