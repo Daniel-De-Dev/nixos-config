@@ -1,5 +1,9 @@
+# The system palette is supplied by lib/starship.nix from my.theme.
+palette = "system"
+
 format = """
 $os\
+$hostname\
 $directory\
 $git_branch\
 $git_status\
@@ -12,53 +16,63 @@ $time\
 
 [os]
 disabled = false
-style = "bg:#a0a0a0 fg:#090c0c"
-format = "[](fg:#a0a0a0)[$symbol]($style)[ ](fg:#a0a0a0)"
+style = "bg:muted fg:background"
+format = "[](fg:muted)[$symbol]($style)[ ](fg:muted)"
 [os.symbols]
 NixOS = " "
 
+# Only distinguish the host in interactive remote sessions.
+[hostname]
+ssh_only = true
+ssh_symbol = "ssh "
+style = "bg:surface fg:text"
+format = "[](fg:surface)[ $ssh_symbol$hostname ]($style)[ ](fg:surface)"
+
 [directory]
-style = "fg:#e3e5e5 bg:#769ff0"
-format = "[](fg:#769ff0)[ $path ]($style)[ ](fg:#769ff0)"
+style = "fg:background bg:accent"
+format = "[](fg:accent)[ $path ]($style)[ ](fg:accent)"
 truncation_length = 3
 truncation_symbol = "…/"
 
 [git_branch]
 symbol = ""
-style = "bg:#394260 fg:#769ff0"
-format = "[](fg:#394260)[ $symbol $branch ]($style)[ ](fg:#394260)"
+style = "bg:surface fg:accent"
+format = "[](fg:surface)[ $symbol $branch ]($style)[ ](fg:surface)"
 
 # TODO: Revisit Git command timeouts in Starship 1.28.1 (previously
 # the wrapped Git binary timed out). Measure starship timings and Git
 # status in ordinary/large repos and mounted drives, then tune expensive
 # modules or timeouts only if the updated release still needs it.
 [git_status]
-style = "bg:#394260 fg:#e3e5e5"
-format = "[](fg:#394260)[ $all_status$ahead_behind ]($style)[ ](fg:#394260)"
+style = "bg:surface fg:text"
+format = "[](fg:surface)[ $all_status$ahead_behind ]($style)[ ](fg:surface)"
 
 [nix_shell]
 symbol = ""
-style = "bg:#212736 fg:#769ff0"
-format = "[](fg:#212736)[ $symbol shell ]($style)[ ](fg:#212736)"
+style = "bg:surface_alt fg:text"
+format = "[](fg:surface_alt)[ $symbol shell ]($style)[ ](fg:surface_alt)"
 
 [rust]
 symbol = ""
-style = "bg:#212736 fg:#769ff0"
-format = "[](fg:#212736)[ $symbol ($version) ]($style)[ ](fg:#212736)"
+style = "bg:surface_alt fg:text"
+format = "[](fg:surface_alt)[ $symbol ($version) ]($style)[ ](fg:surface_alt)"
 
 [fill]
 symbol = " "
 
 [cmd_duration]
-style = "bg:#1d2230 fg:#a0a9cb"
-format = "[](fg:#1d2230)[  $duration ]($style)[ ](fg:#1d2230)"
+style = "bg:surface fg:muted"
+format = "[](fg:surface)[  $duration ]($style)[ ](fg:surface)"
 
 [time]
 disabled = false
 time_format = "%R"
-style = "bg:#1d2230 fg:#a0a9cb"
-format = "[](fg:#1d2230)[  $time ]($style)[](fg:#1d2230)"
+style = "bg:surface fg:muted"
+format = "[](fg:surface)[  $time ]($style)[](fg:surface)"
 
+# TODO: Evaluate Starship's Fish transient prompt after measuring the
+# current prompt; retain directory/host context for historical commands when
+# useful and verify interaction with Ghostty's shell integration.
 [character]
-success_symbol = "[❯](bold #769ff0)"
-error_symbol = "[❯](bold red)"
+success_symbol = "[❯](bold accent)"
+error_symbol = "[❯](bold error)"

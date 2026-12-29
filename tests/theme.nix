@@ -5,6 +5,9 @@
   package,
 }:
 let
+  # TODO: Go trough existing configurations and ensure that they follow this system
+  # theme as closely as possible and sourcing its "info" from the centralized
+  # point
   evaluate =
     overrides:
     lib.evalModules {
@@ -20,6 +23,7 @@ let
       colors.accent = "#ff00ff";
       colors.surfaceAlternate = "#454545";
       colors.danger = "#ba0000";
+      colors.dangerText = "#ff5050";
       fonts.sans = "Noto Sans";
       spacing.md = 20;
     }).config.my.theme;
@@ -28,6 +32,7 @@ let
     inherit lib;
     theme = changed;
   };
+  starship = import ../lib/starship.nix { theme = changed; };
   fails = value: !(builtins.tryEval (builtins.deepSeq value true)).success;
 in
 lib.runTests {
@@ -81,6 +86,36 @@ lib.runTests {
       "padding: 0 20px;"
     ];
     expected = true;
+  };
+  testStarshipUsesSharedPalette = {
+    expr = {
+      inherit (starship) palette;
+      colors = starship.palettes.${starship.palette};
+    };
+    expected = {
+      palette = "system";
+      colors = {
+        background = "#161616";
+        surface = "#262626";
+        surface_alt = "#454545";
+        text = "#f4f4f4";
+        muted = "#c6c6c6";
+        accent = "#ff00ff";
+        error = "#ff5050";
+      };
+    };
+  };
+  testStarshipUsesNamedStyles = {
+    expr = {
+      inherit (starship.directory) style;
+      inherit (starship.character) error_symbol;
+      inherit (starship.hostname) ssh_only;
+    };
+    expected = {
+      style = "fg:background bg:accent";
+      error_symbol = "[❯](bold error)";
+      ssh_only = true;
+    };
   };
   testNoUnresolvedPlaceholders = {
     expr = !(lib.hasInfix "var(--" css || lib.hasInfix "@define-color" css);

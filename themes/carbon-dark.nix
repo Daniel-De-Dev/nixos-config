@@ -15,6 +15,7 @@
     focus = "#ffffff";
     textOnColor = "#ffffff";
     danger = "#da1e28";
+    dangerText = "#fa4d56";
     dangerHover = "#b81921";
     dangerActive = "#750e13";
     overlay = "#000000";
@@ -28,6 +29,7 @@
   fontSizes = {
     small = 12;
     body = 14;
+    terminal = 16;
     heading = 20;
   };
 

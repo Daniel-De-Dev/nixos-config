@@ -1,6 +1,8 @@
 # Purpose: Integrate the declarative lock screen and idle policy with UWSM.
 # Scope: The installed Hyprland session.
 # - All lock requests use one service. sleep waits for the Wayland lock event.
+# TODO(ARCH-001): Make the required lock-provider contract explicit across
+# the installed session, bindings and idle/sleep policy; isolate the preview.
 { inputs, ... }: {
   flake.nixosModules.hyprland-lock =
     {
@@ -14,6 +16,7 @@
       desktop = import ../../../packages/hyprland/desktop.nix {
         inherit lib pkgs;
         inherit (inputs) wrapper-manager;
+        theme = config.my.theme;
       };
       lockScreen = pkgs.callPackage ../../../packages/hyprlock {
         inherit (inputs) wrapper-manager;

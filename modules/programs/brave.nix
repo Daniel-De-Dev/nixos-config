@@ -8,7 +8,8 @@
       ...
     }:
     let
-      # TODO: Seperate from hyprland? need to reconsider dependencices, add assert to hypeland instead?
+      # TODO(ARCH-001): Align Brave enablement and policies with the selected
+      # browser in the desktop composition rather than Hyprland enablement alone.
       cfg = config.my.desktop.hyprland;
       colors = config.my.theme.colors;
       protonPass = "ghmbeldphafepmbegfdlkpapadhbakde";
@@ -17,6 +18,7 @@
       desktop = import ../../packages/hyprland/desktop.nix {
         inherit lib pkgs;
         inherit (inputs) wrapper-manager;
+        theme = config.my.theme;
       };
     in
     {

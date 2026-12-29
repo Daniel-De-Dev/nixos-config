@@ -3,11 +3,18 @@
   lib,
   pkgs,
   wrapper-manager,
+  theme ?
+    (lib.evalModules {
+      specialArgs = { inherit pkgs; };
+      modules = [ ../../themes/module.nix ];
+    }).config.my.theme,
 }:
 let
   clipboard = pkgs.callPackage ../clipboard { };
+  # TODO(ARCH-001): Audit required vs optional application roles and derive
+  # commands, installed packages and integration data from the chosen provider.
   applications = {
-    terminal = pkgs.ghostty;
+    terminal = pkgs.callPackage ../ghostty { inherit theme; };
     browser =
       (wrapper-manager.lib {
         inherit pkgs;
@@ -87,6 +94,7 @@ in
     cursor
     wallpaper
     ;
+  terminalDesktop = applications.terminal.desktopId;
   browserDesktop = "brave-browser.desktop";
   fileManagerDesktopId = fileManagerDesktop.name;
   unfree = map lib.getName [
@@ -96,6 +104,7 @@ in
   packages = lib.attrValues applications ++ [
     fileManagerDesktop
     cursor.package
+    pkgs.adwaita-icon-theme
     pkgs.bemenu
     pkgs.awww
     pkgs.wtype

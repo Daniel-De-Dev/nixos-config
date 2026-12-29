@@ -49,6 +49,7 @@ The initial preset adapts IBM Carbon's Gray 100 theme for a small desktop shell:
 | `borderStrong`    | `#6f6f6f` | Strong border on Layer 01       |
 | `accent`          | `#4589ff` | Interactive / Blue 50           |
 | `focus`           | `#ffffff` | Focus indicator                 |
+| `dangerText`      | `#fa4d56` | Error text / Red 50             |
 
 The shell uses IBM Plex Sans, square corners, neutral surfaces, and visible focus
 indicators. These are local GTK components using Carbon's foundations. White
@@ -66,8 +67,10 @@ the package with `config.my.theme`, so per-host values also reach AGS. A custom
 `my.desktop.ags.package` is responsible for its own theme integration.
 
 The `checks.<system>.theme` check validates theme overrides, rejected inputs,
-stylesheet generation, and theme-independent bundle identity. Build AGS and
-run `nix flake check`, including the public privacy-fixture override when needed. See [AGS development](ags-development.md) for the editor and runtime workflow.
+stylesheet generation, Starship palette generation, and theme-independent
+bundle identity. Build AGS and run `nix flake check`, including the public
+privacy-fixture override when needed. See [AGS development](ags-development.md)
+for the editor and runtime workflow.
 After rebuilding the host, restart `systemctl --user restart ags.service` and
 check search, Enter, clicking a result, and Escape in the real session.
 
@@ -81,3 +84,4 @@ check search, Enter, clicking a result, and Escape in the real session.
 - [AGS theming](https://aylur.github.io/ags/guide/theming.html)
 - [Chromium's BrowserThemeColor policy](https://chromeenterprise.google/policies/browser-theme-color/)
 - [Brave's Linux policy location](https://support.brave.app/hc/en-us/articles/360039248271-Group-Policy)
+- [Starship named palettes and hostname module](https://starship.rs/config/)

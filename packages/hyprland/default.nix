@@ -13,7 +13,14 @@
 let
   # TODO: Set up wallpaper with the logic
   # TODO: Make the keyboard layout selectable trough options similarly to super
-  desktop = import ./desktop.nix { inherit lib pkgs wrapper-manager; };
+  desktop = import ./desktop.nix {
+    inherit
+      lib
+      pkgs
+      wrapper-manager
+      theme
+      ;
+  };
   shell = agsShell.override { inherit theme; };
   integration = (import ../ags-shell/hyprland.nix { inherit lib; }).render {
     command = "${shell}/bin/ags-shell-request";
@@ -63,17 +70,26 @@ let
     runtimeInputs = desktop.packages ++ [
       pkgs.coreutils
       pkgs.systemd
+      pkgs.xdg-terminal-exec
     ];
     # Keep evaluation independent of a generated file in the Nix store.
     text =
       builtins.replaceStrings
-        [ "@hyprland@" "@startHyprland@" "@dbusRunSession@" "@bash@" "@config@" ]
+        [
+          "@hyprland@"
+          "@startHyprland@"
+          "@dbusRunSession@"
+          "@bash@"
+          "@config@"
+          "@terminalDesktop@"
+        ]
         [
           "${pkgs.hyprland}/bin/Hyprland"
           "${pkgs.hyprland}/bin/start-hyprland"
           "${pkgs.dbus}/bin/dbus-run-session"
           "${pkgs.bashInteractive}/bin/bash"
           "${config}"
+          desktop.terminalDesktop
         ]
         (builtins.readFile ./launch.sh);
   };
@@ -95,7 +111,6 @@ let
               XDG_DATA_DIRS = lib.concatMapStringsSep ":" (p: "${p}/share") (
                 desktop.packages
                 ++ [
-                  pkgs.adwaita-icon-theme
                   pkgs.gsettings-desktop-schemas
                 ]
               );

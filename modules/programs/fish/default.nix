@@ -1,7 +1,7 @@
 # Purpose: Configures Fish shell. Sets default interactive environment.
 # Scope: User-space shell configuration.
 # TODO: Fix tty error on launch
-_: {
+{ self, ... }: {
   flake.nixosModules.programs-fish =
     {
       pkgs,
@@ -16,6 +16,10 @@ _: {
       opUsername = config.my.operator.username;
 
       confDir = ./conf.d;
+
+      starshipConfig = (pkgs.formats.toml { }).generate "starship.toml" (
+        import ../../../lib/starship.nix { theme = config.my.theme; }
+      );
 
       # TODO: Validate nix-direnv 4.0 on both hosts: environment reloads,
       # logging, GC roots and cleanup after leaving/removing a dev shell. Re-run
@@ -68,7 +72,7 @@ _: {
               ];
 
               # Lock the Starship configuration globally
-              env.STARSHIP_CONFIG.value = "${./starship.toml}";
+              env.STARSHIP_CONFIG.value = "${starshipConfig}";
 
               # Pass a single, clean instruction to bypass bash array issues
               prependFlags = [
@@ -83,6 +87,8 @@ _: {
       wrappedFish = wm-eval.config.wrappers.fish.wrapped;
     in
     {
+      imports = [ self.nixosModules.core-palette ];
+
       options.my.programs.fish.enable = lib.mkEnableOption "Fish shell";
 
       config = lib.mkIf cfg.enable {

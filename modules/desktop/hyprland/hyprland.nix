@@ -62,6 +62,7 @@
       desktop = import ../../../packages/hyprland/desktop.nix {
         inherit lib pkgs;
         inherit (inputs) wrapper-manager;
+        theme = config.my.theme;
       };
 
       recordingCodec =
@@ -254,6 +255,12 @@
                 }
             ))
           ]);
+
+        fonts.packages = config.my.theme.fonts.packages;
+        xdg.terminal-exec = {
+          enable = true;
+          settings.default = [ desktop.terminalDesktop ];
+        };
 
         # TODO: Re-test cursor rendering without legacy WLR_NO_HARDWARE_CURSORS
         # on Hyprland/Aquamarine 0.57, including NVIDIA and nested preview; prefer
