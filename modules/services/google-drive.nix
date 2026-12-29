@@ -38,9 +38,6 @@ _: {
       # via sops?
 
       config = lib.mkIf cfg.enable {
-        # TODO: see if needed
-        # boot.kernelModules = [ "fuse" ];
-
         environment.systemPackages = [ pkgs.rclone ];
 
         programs.fuse = {
