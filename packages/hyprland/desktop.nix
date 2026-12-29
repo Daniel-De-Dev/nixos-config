@@ -100,6 +100,7 @@ in
   ];
   environment = {
     GTK_THEME = "Adwaita:dark";
+    GTK_IM_MODULE = "simple";
     NIXOS_OZONE_WL = "1";
     XCURSOR_THEME = cursor.name;
     XCURSOR_SIZE = toString cursor.size;
