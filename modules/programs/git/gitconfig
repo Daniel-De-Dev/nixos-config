@@ -103,6 +103,7 @@
   | sed -E 's/^alias\\.([^ ]*) (.*)$/\\1 = \\2/' \
   | sed -E '/^aliases = /d'"
   ci = commit
+  retry = "!f() { git commit --edit --no-status --no-verbose --file=\"$(git rev-parse --git-path COMMIT_EDITMSG)\" \"$@\"; }; f"
   st = status -sb
   lg = log --graph --date=relative --pretty=tformat:'%Cred%h%Creset -%C(auto)%d%Creset %s %Cgreen(%an %ad)%Creset'
   oops = commit --amend --no-edit
