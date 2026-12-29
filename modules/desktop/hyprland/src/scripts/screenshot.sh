@@ -17,6 +17,12 @@ grimblast --freeze save "${MODE}" "${OUT_FILE}"
 if [[ -f ${OUT_FILE} ]]; then
   ags-clipboard copy-file "${OUT_FILE}"
 
+  # TODO: Treat notification delivery as best-effort, independently of capture.
+  # Preserve the saved PNG/clipboard history and successful capture result
+  # if no notification daemon exists or notify-send fails. Keep a useful
+  # diagnostic and the editor action when delivery succeeds; do not suppress
+  # actual capture/clipboard failures. Test with a failing notification client
+  # and a working action response, in installed and nested sessions.
   # Send notification with action button.
   ACTION=$(notify-send \
     -i "${OUT_FILE}" \

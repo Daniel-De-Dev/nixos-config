@@ -65,6 +65,14 @@ let
     mkdir -p "$out/symbols"
     cp ${../../modules/desktop/hyprland/src/real-prog-dvorak} "$out/symbols/real-prog-dvorak"
   '';
+  # TODO: Finish preview parity for application selection and XDG defaults.
+  # Render desktop.mimeDefaults into the preview's own temporary XDG config
+  # (mimeapps.list) alongside xdg-terminals.list; ensure omitted providers do
+  # not inherit stale MIME associations. Decide/document which installed Brave
+  # policies can be reproduced safely in preview (coordinate with the native
+  # Brave module TODO), without modifying host /etc or claiming sandboxing.
+  # Test XDG folder/PDF opening with the default, removed and swapped
+  # terminal/browser/file-manager selections, in addition to keybind launches.
   launcher = pkgs.writeShellApplication {
     name = "hyprland-preview";
     runtimeInputs = desktop.packages ++ [

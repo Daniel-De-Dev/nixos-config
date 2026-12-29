@@ -24,6 +24,14 @@
           inherit (cfg) hashedPassword;
           group = cfg.username;
 
+          # TODO: Audit and localize hardware-specific operator permissions.
+          # Keep intentional administration groups (wheel/systemd-journal) here.
+          # Review video, audio, render, input and dialout against actual needs
+          # and logind/session ACLs; let the owning hardware/application module
+          # or host grant only groups it actually requires. In particular,
+          # avoid unnecessary raw input-device access. Preserve required
+          # graphics/audio/serial workflows on both existing hosts, and verify
+          # a minimal headless operator has no unneeded hardware groups.
           extraGroups = [
             "wheel"
             "video"
@@ -31,7 +39,7 @@
             "render"
             "input"
             "systemd-journal"
-            "dialout" # TODO: Move to spesific configurations where this is needed
+            "dialout"
           ]
           ++ lib.optional config.networking.networkmanager.enable "networkmanager";
 

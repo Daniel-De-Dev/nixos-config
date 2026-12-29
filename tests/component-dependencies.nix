@@ -107,6 +107,17 @@ let
     modules.hardware-audio
     { my.hardware.audio.enable = true; }
   ]);
+  # TODO: Make host regression checks reflect each host's selected components.
+  # A future headless VPS must not be forced to evaluate a desktop/theme or
+  # satisfy the desktop assertions in testHostsFollowSelectedProviders.
+  # Check desktop composition only for enabled Hyprland profiles; check Fish,
+  # Git, Neovim, NetworkManager and other integrations against their actual
+  # enablement, including absence when disabled. Keep the fixed-provider
+  # replacement/removal fixtures and missing-requirement tests independent of
+  # host choices. In modules/checks/component-dependencies.nix, source the
+  # installed lock binding test from a deliberate fixture rather than box-01.
+  # Verify both current hosts and a synthetic headless host in the configurations
+  # set, plus a desktop without optional CLI/audio/network integrations.
   hosts = map (
     host:
     let

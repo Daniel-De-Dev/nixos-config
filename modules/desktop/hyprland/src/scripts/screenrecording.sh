@@ -6,6 +6,13 @@ LOG="/tmp/screenrecording.log"
 
 mkdir -p "${DIR}" "${HOME}/.cache"
 
+# TODO: Make all recording notifications best-effort, as for screenshots.
+# A missing notification daemon/client failure must not interrupt recorder
+# startup, stop/finalization, lock/info cleanup, file/clipboard persistence or
+# an already requested editor conversion. Retain useful stderr/log messages
+# and real recorder/conversion error status; keep functional editor actions
+# when notifications are available. Test start/stop/failure paths with and
+# without a working notification daemon.
 # Stop existing recording if lock file exists
 if [[ -f ${LOCK} ]]; then
   PID=$(cat "${LOCK}")

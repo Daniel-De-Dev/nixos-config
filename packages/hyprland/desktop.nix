@@ -15,6 +15,15 @@
   # flavors and initLua). Preserve the common launch path and use xdg-open
   # for files so the selected MIME defaults, not a hardcoded browser, apply.
   fileManager ? pkgs.yazi,
+  # TODO: Give Bemoji a small provider in packages/bemoji/desktop.nix.
+  # Move its specific -t/-n/-c flags, BEMOJI_CUSTOM_LIST generation and
+  # required menu/typing/clipboard helpers into that provider or its wrapper.
+  # The composition should consume the selected picker command/package and
+  # any environment contribution, not assume a Bemoji CLI. Keep shared
+  # desktop tools needed independently; remove orphaned Bemoji-only helpers
+  # (e.g. bemenu/wtype) when no picker is selected. Test the existing picker
+  # in both launch modes, null selection (no binding, discovery action or
+  # stale settings/dependencies), and a substitute with different arguments.
   emojiPicker ? pkgs.bemoji,
   calculator ? pkgs.qalculate-qt,
 }:

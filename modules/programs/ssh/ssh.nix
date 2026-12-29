@@ -98,6 +98,17 @@
         # ---------------------------------------------------------------------
         # Inbound Configuration & Hardening
         # ---------------------------------------------------------------------
+        # TODO: Clarify ownership of the primary-operator SSH access policy.
+        # core-operator currently supplies AllowUsers and the effective-key
+        # assertion; this module accepts an independently defined normal user.
+        # Ensure managed SSH cannot silently lose those guarantees when the
+        # operator module is replaced. Decide which protections are required
+        # for native OpenSSH without this profile, avoid duplicate/conflicting
+        # key definitions, and keep account creation separate from SSH policy.
+        # Test with core-operator and a separately supplied operator, direct
+        # authorizedKeys.keys and keyFiles, missing keys under public-key-only
+        # authentication, and SSH disabled. Do not loosen authentication or
+        # inadvertently expose another user; verify a real login before rollout.
         services.openssh = {
           enable = true;
           openFirewall = false; # Host must explicitly open port 22
