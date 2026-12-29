@@ -3,13 +3,15 @@
 # Invariants:
 # - Desktop environments query `cfg.vendor` to self-configure.
 # - Enforces VRAM allocation preservation for suspend and hibernation.
-_: {
+{ self, ... }: {
   flake.nixosModules.hardware-gpu =
     { lib, config, ... }:
     let
       cfg = config.my.hardware.gpu;
     in
     {
+      imports = [ self.nixosModules.core-unfree ];
+
       options.my.hardware.gpu = {
         vendor = lib.mkOption {
           type = lib.types.enum [

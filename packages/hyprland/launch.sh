@@ -55,7 +55,7 @@ mkdir -p "$preview_dir/home/.config" "$preview_dir/home/.local/share"
 printf '%s\n' '@terminalDesktop@' >"$preview_dir/home/.config/xdg-terminals.list"
 echo 'Opening Hyprland preview. Close its window or use the preview exit shortcut.'
 systemd-run --user --scope --quiet --collect --expand-environment=no --unit="$preview_scope" \
-  env -u DISPLAY -u XAUTHORITY -u HYPRLAND_INSTANCE_SIGNATURE -u HYPRLAND_CMD \
+  env @unsetOptionalEnvironment@ -u DISPLAY -u XAUTHORITY -u HYPRLAND_INSTANCE_SIGNATURE -u HYPRLAND_CMD \
   -u WAYLAND_SOCKET -u UWSM_ID -u UWSM_FINALIZE_VARNAMES \
   -u DBUS_SESSION_BUS_ADDRESS -u DBUS_SESSION_BUS_PID -u DBUS_STARTER_ADDRESS -u DBUS_STARTER_BUS_TYPE \
   -u XDG_SESSION_ID -u XDG_SEAT -u XDG_VTNR \

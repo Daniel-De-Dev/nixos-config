@@ -1,13 +1,15 @@
 # Purpose: Opt-in fingerprint reader support and local authentication.
 # Scope: fprintd, optional OEM drivers, and explicitly selected PAM services.
 # Depends on: core-unfree for the driver allowlist.
-_: {
+{ self, ... }: {
   flake.nixosModules.hardware-fingerprint =
     { config, lib, ... }:
     let
       cfg = config.my.hardware.fingerprint;
     in
     {
+      imports = [ self.nixosModules.core-unfree ];
+
       # TODO: Look into if possible to unlock luks disk via finger print
       # TODO: Look into what it takes to make fingerprints valid for ssh keys
       options.my.hardware.fingerprint = {
@@ -61,6 +63,12 @@ _: {
         });
 
         assertions = [
+          {
+            assertion =
+              config.services.fprintd.enable
+              && (cfg.driver == null || config.services.fprintd.tod.enable);
+            message = "Fingerprint authentication requires enabled fprintd and TOD support when an OEM driver is selected.";
+          }
           {
             assertion = lib.all (
               name: config.security.pam.services.${name}.useDefaultRules

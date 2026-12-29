@@ -1,9 +1,11 @@
-{ lib, modules }:
+{
+  lib,
+  nixosSystem,
+  modules,
+}:
 let
   mapPrivacy = import ../lib/privacy.nix { inherit lib; };
   fixture = import ./fixtures/privacy/data.nix;
-  operatorModule =
-    (import ../modules/core/operator.nix { }).flake.nixosModules.core-operator;
 
   profileFixture = {
     global = {
@@ -74,15 +76,20 @@ let
   operatorAccepts =
     my:
     lib.all (entry: entry.assertion)
-      (operatorModule {
-        inherit lib;
-        config = {
-          inherit my;
-          services.openssh = {
-            enable = true;
-            settings.PasswordAuthentication = false;
-          };
-        };
+      (nixosSystem {
+        system = "x86_64-linux";
+        modules = [
+          modules.core-operator
+          {
+            inherit my;
+            boot.isContainer = true;
+            system.stateVersion = "26.11";
+            services.openssh = {
+              enable = true;
+              settings.PasswordAuthentication = false;
+            };
+          }
+        ];
       }).config.assertions;
 
   invalidGroups = lib.listToAttrs (

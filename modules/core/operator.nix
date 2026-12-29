@@ -3,20 +3,20 @@
 # Invariants:
 # - No user-space software, dotfiles, or shell configuration.
 # - Imperative user management disabled.
-_: {
+{ self, ... }: {
   flake.nixosModules.core-operator =
     { lib, config, ... }:
     let
       cfg = config.my.operator;
     in
     {
+      imports = [ self.nixosModules.core-identity ];
+
       config = {
         users.mutableUsers = false;
         users.users.root.hashedPassword = "!";
 
         users.groups.${cfg.username} = { };
-
-        users.groups.fel = { };
 
         users.users.${cfg.username} = {
           isNormalUser = true;
@@ -26,17 +26,18 @@ _: {
 
           extraGroups = [
             "wheel"
-            "networkmanager"
             "video"
             "audio"
             "render"
             "input"
             "systemd-journal"
             "dialout" # TODO: Move to spesific configurations where this is needed
-            "fel" # TODO: Move to spesific configurations where this is needed
-          ];
+          ]
+          ++ lib.optional config.networking.networkmanager.enable "networkmanager";
 
-          openssh.authorizedKeys.keys = config.my.host.ssh.authorizedKeys;
+          openssh.authorizedKeys.keys = lib.mkIf config.services.openssh.enable (
+            lib.mkDefault config.my.host.ssh.authorizedKeys
+          );
         };
 
         # Security: Restrict SSH to the operator
@@ -51,11 +52,14 @@ _: {
                 sshEnabled = config.services.openssh.enable;
                 passAuthDisabled =
                   config.services.openssh.settings.PasswordAuthentication == false;
-                hasKeys = config.my.host.ssh.authorizedKeys != [ ];
+                hasKeys =
+                  config.users.users.${cfg.username}.openssh.authorizedKeys.keys != [ ]
+                  || config.users.users.${cfg.username}.openssh.authorizedKeys.keyFiles != [ ];
               in
               (sshEnabled && passAuthDisabled) -> hasKeys;
             message = ''
-              Primary operator '${cfg.username}' whitelisted for SSH, but `config.my.host.ssh.authorizedKeys` empty.
+              Primary operator '${cfg.username}' whitelisted for SSH, but no effective authorized keys or key files are configured.
+              Populate my.host.ssh.authorizedKeys or the operator's authorizedKeys options.
               PasswordAuthentication disabled. Machine inaccessible over network.
             '';
           }

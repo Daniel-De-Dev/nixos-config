@@ -1,8 +1,6 @@
 # Purpose: Integrate the declarative lock screen and idle policy with UWSM.
 # Scope: The installed Hyprland session.
 # - All lock requests use one service. sleep waits for the Wayland lock event.
-# TODO(ARCH-001): Make the required lock-provider contract explicit across
-# the installed session, bindings and idle/sleep policy; isolate the preview.
 { inputs, ... }: {
   flake.nixosModules.hyprland-lock =
     {
@@ -13,11 +11,6 @@
     }:
     let
       cfg = config.my.desktop.hyprland;
-      desktop = import ../../../packages/hyprland/desktop.nix {
-        inherit lib pkgs;
-        inherit (inputs) wrapper-manager;
-        theme = config.my.theme;
-      };
       lockScreen = pkgs.callPackage ../../../packages/hyprlock {
         inherit (inputs) wrapper-manager;
         theme = config.my.theme;
@@ -92,7 +85,7 @@
         lockScreen = {
           wallpaper = lib.mkOption {
             type = lib.types.path;
-            default = desktop.wallpaper;
+            default = ./src/wallpaper.jpg;
             description = "Wallpaper to blur on the lock screen.";
           };
           blurSize = lib.mkOption {
@@ -131,6 +124,11 @@
       };
 
       config = lib.mkIf cfg.enable {
+        # The lock provider contributes both entry points to the same lock path.
+        my.desktop.hyprland.extraBindings = [
+          "nixos_shortcuts.bind('XF86ScreenSaver', hl.dsp.exec_cmd(${builtins.toJSON lockCommand}), 'Session: Lock screen')"
+          "nixos_shortcuts.bind('SUPER + CTRL + L', hl.dsp.exec_cmd(${builtins.toJSON lockCommand}), 'Session: Lock screen')"
+        ];
         programs.hyprlock = {
           enable = true;
           package = lockScreen;
@@ -175,6 +173,24 @@
         };
 
         assertions = [
+          {
+            assertion =
+              config.programs.hyprlock.enable
+              && config.services.hypridle.enable
+              && (config.systemd.user.services.hyprlock.enable or false)
+              && (config.systemd.user.services.hypridle.enable or false)
+              && toString config.programs.hyprlock.package == toString lockScreen
+              && toString config.services.hypridle.package == toString idleDaemon
+              &&
+                config.systemd.user.services.hyprlock.serviceConfig.ExecStart
+                == lib.getExe lockScreen
+              &&
+                config.systemd.user.services.hypridle.serviceConfig.ExecStart == [
+                  ""
+                  (lib.getExe idleDaemon)
+                ];
+            message = "Installed Hyprland requires its configured hyprlock and hypridle services for manual and pre-sleep locking. Restore both configured services (or disable the Hyprland profile).";
+          }
           {
             assertion =
               !cfg.idle.enable

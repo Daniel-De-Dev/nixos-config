@@ -9,9 +9,11 @@ for PUB_KEY in "${HOME}"/.ssh/id_ed25519_*.pub; do
 
   if [[ ${AGE_DAYS} -ge ${LIMIT} ]]; then
     KEY_NAME=$(basename "${PUB_KEY}" .pub)
-    notify-send -u critical \
-      -a "Security Policy" \
-      "SSH Key Rotation Required" \
-      "Key '${KEY_NAME}' is ${AGE_DAYS} days old. Limit is ${LIMIT} days."
+    message="Key '${KEY_NAME}' is ${AGE_DAYS} days old. Limit is ${LIMIT} days."
+    printf 'SSH key rotation required: %s\n' "$message"
+    if command -v notify-send >/dev/null 2>&1; then
+      notify-send -u critical -a "Security Policy" "SSH Key Rotation Required" "$message" ||
+        printf 'Desktop notification unavailable; see the journal.\n' >&2
+    fi
   fi
 done

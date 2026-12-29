@@ -99,6 +99,10 @@ _: {
         nixPath = [ "nixpkgs=flake:nixpkgs" ];
       };
 
+      programs.fish.shellAbbrs = lib.mkIf (
+        config.programs.fish.enable && config.nix.gc.automatic
+      ) { ngc = "sudo systemctl start nix-gc.service"; };
+
       systemd = {
         services.nix-store-verify = {
           description = "Verify Nix store contents";

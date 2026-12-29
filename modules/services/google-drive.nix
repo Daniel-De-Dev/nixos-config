@@ -2,7 +2,7 @@
 # Scope: Primary operator mount provisioning.
 # Invariants:
 # - Requires full VFS caching.
-_: {
+{ self, ... }: {
   flake.nixosModules.services-google-drive =
     {
       lib,
@@ -15,11 +15,15 @@ _: {
       opUsername = config.my.operator.username;
     in
     {
+      imports = [ self.nixosModules.core-identity ];
+
       options.my.services.google-drive = {
         enable = lib.mkEnableOption "Google Drive automatic sync/mount";
         mountPoint = lib.mkOption {
           type = lib.types.str;
-          default = "/home/${opUsername}/GoogleDrive";
+          default = "${
+            config.users.users.${opUsername}.home or "/home/${opUsername}"
+          }/GoogleDrive";
           description = "Absolute path where Google Drive will be mounted.";
         };
         remoteName = lib.mkOption {
@@ -41,6 +45,16 @@ _: {
       # Nix store, repository, shell history or journal.
 
       config = lib.mkIf cfg.enable {
+        assertions = [
+          {
+            assertion = config.users.users.${opUsername}.isNormalUser or false;
+            message = "Google Drive requires the primary operator to be a normal user; enable core-operator or define users.users for my.operator.username.";
+          }
+          {
+            assertion = config.programs.fuse.enable;
+            message = "Google Drive's rclone mount requires programs.fuse.enable and its fusermount wrapper.";
+          }
+        ];
         environment.systemPackages = [ pkgs.rclone ];
 
         programs.fuse = {
@@ -50,6 +64,7 @@ _: {
 
         systemd.user.services.google-drive-mount = {
           description = "Mount Google Drive via rclone";
+          unitConfig.ConditionUser = opUsername;
           wantedBy = [ "default.target" ];
           # TODO: Re-test rclone 1.76.1 mount failure cleanup and VFS cache
           # handling across offline login, delayed DNS, reconnect and unmount.

@@ -206,16 +206,31 @@
       integration = import ../../packages/ags-shell/hyprland.nix { inherit lib; };
     in
     {
-      imports = [ self.nixosModules.desktop-ags ];
+      # Import the required interface, not its enablement. A selected AGS
+      # adapter without an enabled compositor fails its assertion.
+      imports = [
+        self.nixosModules.desktop-ags
+        self.nixosModules.hyprland
+      ];
 
       options.my.desktop.ags.hyprland = integration.options;
 
-      config = lib.mkIf (cfg.enable && config.my.desktop.hyprland.enable) {
-        my.desktop.hyprland = integration.render {
-          # Keep style/bundle changes out of the installed compositor's Lua.
-          command = "/run/current-system/sw/bin/ags-shell-request";
-          bindings = cfg.hyprland;
-        };
-      };
+      config = lib.mkMerge [
+        (lib.mkIf cfg.enable {
+          assertions = [
+            {
+              assertion = config.my.desktop.hyprland.enable;
+              message = "desktop-ags-hyprland requires the installed Hyprland profile (my.desktop.hyprland.enable).";
+            }
+          ];
+        })
+        (lib.mkIf (cfg.enable && config.my.desktop.hyprland.enable) {
+          my.desktop.hyprland = integration.render {
+            # Keep style/bundle changes out of the installed compositor's Lua.
+            command = "/run/current-system/sw/bin/ags-shell-request";
+            bindings = cfg.hyprland;
+          };
+        })
+      ];
     };
 }

@@ -1,6 +1,9 @@
 # Shared identity options and defaults, independent of their data provider.
 _: {
   flake.nixosModules.core-identity = { lib, ... }: {
+    # Stable identity when several consumers import this schema.
+    _file = toString ./identity.nix;
+    key = toString ./identity.nix;
     options.my = {
       operator = {
         username = lib.mkOption {

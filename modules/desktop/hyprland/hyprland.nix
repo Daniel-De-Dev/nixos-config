@@ -66,7 +66,10 @@
       };
 
       recordingCodec =
-        if config.my.hardware.gpu.vendor == "nvidia" then "h264_nvenc" else "libx264";
+        if (config.my.hardware.gpu.vendor or null) == "nvidia" then
+          "h264_nvenc"
+        else
+          "libx264";
 
       cursorTheme = desktop.cursor.name;
       cursorSize = toString desktop.cursor.size;
@@ -101,7 +104,7 @@
 
       monitorStrings = import ../../../packages/hyprland/monitors.nix {
         inherit lib;
-        monitors = config.my.hardware.monitors;
+        monitors = config.my.hardware.monitors or [ ];
       };
 
       hyprlandConf = import ../../../packages/hyprland/config.nix {
@@ -113,7 +116,11 @@
           autostartConf
           ;
         kbLayout = config.services.xserver.xkb.layout;
-        recScriptPath = "${recScript}/bin/screenrecording";
+        hostCommands = import ../../../packages/hyprland/host-commands.nix {
+          inherit lib config;
+          brightness = lib.getExe pkgs.brightnessctl;
+          recording = lib.getExe recScript;
+        };
         monitorRules = monitorStrings;
         inherit (cfg) extraBindings extraLayerRules;
       };
@@ -180,8 +187,11 @@
       wrappedHyprland = lib.makeOverridable wrapperFnWithArgs { };
     in
     {
+      _file = toString ./hyprland.nix;
+      key = toString ./hyprland.nix;
       imports = [
         self.nixosModules.core-palette
+        self.nixosModules.core-unfree
         self.nixosModules.hyprland-lock
       ];
 
@@ -215,6 +225,30 @@
         };
 
         security.polkit.enable = true;
+        programs.nm-applet.enable = lib.mkDefault config.networking.networkmanager.enable;
+
+        assertions = [
+          {
+            assertion =
+              config.programs.hyprland.enable
+              && config.programs.hyprland.withUWSM
+              && config.programs.uwsm.enable;
+            message = "Installed Hyprland requires its native Hyprland and UWSM session; restore them or disable my.desktop.hyprland.";
+          }
+          {
+            assertion =
+              config.xdg.terminal-exec.enable
+              && (config.xdg.terminal-exec.settings.default != [ ])
+              &&
+                lib.head config.xdg.terminal-exec.settings.default == desktop.terminalDesktop;
+            message = "The Hyprland profile requires xdg-terminal-exec with the selected terminal desktop ID first in settings.default.";
+          }
+        ];
+
+        # Only the selected terminal contributes to interactive Fish.
+        programs.fish.interactiveShellInit = lib.mkIf config.programs.fish.enable desktop.fishInit;
+        environment.variables.HYPRLAND_STUBS = "${config.programs.hyprland.package}/share/hypr/stubs";
+        my.desktop.hyprland.lockScreen.wallpaper = lib.mkDefault desktop.wallpaper;
 
         my.allowedUnfree = desktop.unfree ++ [ "davinci-resolve" ];
         environment.systemPackages =
@@ -322,24 +356,8 @@
           }
         ];
 
-        xdg.mime.defaultApplications = {
-          # route all folder requests to file manager
-          "inode/directory" = desktop.fileManagerDesktopId;
-          "application/x-directory" = desktop.fileManagerDesktopId;
-
-          # Route PDFs to browser
-          "application/pdf" = desktop.browserDesktop;
-
-          # Route common image formats to browser
-          "image/jpeg" = desktop.browserDesktop;
-          "image/png" = desktop.browserDesktop;
-          "image/gif" = desktop.browserDesktop;
-          "image/webp" = desktop.browserDesktop;
-          "image/svg+xml" = desktop.browserDesktop;
-
-          # Route MP4 Video to Brave
-          "video/mp4" = desktop.browserDesktop;
-        };
+        xdg.mime.defaultApplications = desktop.mimeDefaults;
+        environment.etc = desktop.etc;
 
         # TODO: Use programs.gpu-screen-recorder.gtk.enable = true (new NixOS
         # option) rather than separately installing gpu-screen-recorder-gtk.

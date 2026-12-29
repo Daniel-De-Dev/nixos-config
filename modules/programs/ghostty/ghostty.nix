@@ -36,7 +36,6 @@ _: {
           ];
         }).config.my.theme;
       variant = terminal.override { theme = changedTheme; };
-      previewTerminal = config.packages.hyprland.desktop.applications.terminal;
     in
     {
       packages.ghostty = pkgs.callPackage ../../../packages/ghostty { };
@@ -47,18 +46,14 @@ _: {
       };
 
       checks.ghostty =
-        assert lib.assertMsg (
-          lib.all (value: lib.hasInfix value variant.configText) [
-            "background = #121212"
-            "palette = 4=#ff00ff"
-            "palette = 1=#ff5050"
-            ''font-family = "Test Mono"''
-            "font-size = 15"
-            "window-padding-x = 9"
-          ]
-          && previewTerminal.configText == terminal.configText
-          && previewTerminal.desktopId == terminal.desktopId
-        ) "Ghostty's theme adapter or shared preview terminal has diverged.";
+        assert lib.assertMsg (lib.all (value: lib.hasInfix value variant.configText) [
+          "background = #121212"
+          "palette = 4=#ff00ff"
+          "palette = 1=#ff5050"
+          ''font-family = "Test Mono"''
+          "font-size = 15"
+          "window-padding-x = 9"
+        ]) "Ghostty's theme adapter has diverged.";
         pkgs.runCommand "ghostty-config-check"
           {
             nativeBuildInputs = [
@@ -96,6 +91,9 @@ _: {
             desktop-file-validate "$desktop"
             grep -F 'Exec=${lib.getExe terminal}' "$desktop"
             grep -Fx 'DBusActivatable=true' "$desktop"
+            # xdg-terminal-exec relies on this metadata for terminal-based tools.
+            grep -Fx 'X-TerminalArgExec=-e' "$desktop"
+            grep -Fx 'X-TerminalArgAppId=--class=' "$desktop"
             grep -Fx 'StartupWMClass=com.mitchellh.ghostty' "$desktop"
             grep -F 'Exec=${lib.getExe terminal}' \
               "${terminal}/share/dbus-1/services/com.mitchellh.ghostty.service"

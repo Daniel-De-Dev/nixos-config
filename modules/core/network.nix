@@ -1,12 +1,14 @@
 # Purpose: System-wide networking, machine identity, kernel packet routing.
 # Scope: Host-agnostic network baseline.
-_: {
+{ self, ... }: {
   flake.nixosModules.core-network =
     { lib, config, ... }:
     let
       pMacRandomize = config.my.host.network.macRandomize;
     in
     {
+      imports = [ self.nixosModules.core-identity ];
+
       # Machine Identity
       networking.hostName = config.my.host.name;
       networking.hostId = config.my.host.id;

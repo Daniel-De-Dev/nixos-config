@@ -14,8 +14,8 @@ _: {
     let
       cfg = config.my.desktop.ly;
 
-      power = config.my.hardware.power;
-      hibernate = config.my.hardware.hibernation;
+      batteryId = config.my.hardware.power.batteryId or null;
+      hibernation = config.my.hardware.hibernation.enable or false;
     in
     {
       options.my.desktop.ly.enable = lib.mkEnableOption "Ly display manager";
@@ -51,23 +51,23 @@ _: {
             animation = 0;
 
             # Battery
-            battery_id = power.batteryId;
+            battery_id = batteryId;
 
             # Power & Commands
             hibernate_cmd =
-              if hibernate.enable then
+              if hibernation then
                 "${lib.getExe' pkgs.systemd "systemctl"} hibernate"
               else
                 null;
 
             sleep_cmd =
-              if hibernate.enable then
+              if hibernation then
                 "${lib.getExe' pkgs.systemd "systemctl"} suspend-then-hibernate"
               else
                 "${lib.getExe' pkgs.systemd "systemctl"} suspend";
 
             inactivity_cmd =
-              if hibernate.enable then
+              if hibernation then
                 "${lib.getExe' pkgs.systemd "systemctl"} suspend-then-hibernate"
               else
                 "${lib.getExe' pkgs.systemd "systemctl"} suspend";

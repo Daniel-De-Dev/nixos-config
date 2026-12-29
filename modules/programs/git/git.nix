@@ -1,6 +1,6 @@
 # Purpose: Configures Git version control and injects signing identities.
 # Scope: User-space Git CLI and SSH signing configuration.
-_: {
+{ self, ... }: {
   flake.nixosModules.programs-git =
     {
       pkgs,
@@ -48,6 +48,7 @@ _: {
         allowedSignersPath = "~/.ssh/allowed_signers";
         delta = "${myDelta}/bin/delta";
         difft = "${pkgs.difftastic}/bin/difft";
+        sshKeygen = lib.getExe' pkgs.openssh "ssh-keygen";
       };
 
       wm-eval = inputs.wrapper-manager.lib {
@@ -63,10 +64,27 @@ _: {
       };
     in
     {
-      options.my.programs.git.enable = lib.mkEnableOption "Git version control";
+      imports = [ self.nixosModules.core-identity ];
+
+      options.my.programs.git = {
+        enable = lib.mkEnableOption "Git version control";
+        package = lib.mkOption {
+          type = lib.types.package;
+          default = wm-eval.config.wrappers.git.wrapped;
+          description = "Configured operator Git package, also used by integrations when enabled.";
+        };
+      };
 
       config = lib.mkIf config.my.programs.git.enable {
-        users.users.${opUsername}.packages = [ wm-eval.config.wrappers.git.wrapped ];
+        assertions = [
+          {
+            assertion = config.users.users.${opUsername}.isNormalUser or false;
+            message = "Git requires the primary operator to be a normal user; enable core-operator or define users.users for my.operator.username.";
+          }
+        ];
+        users.users.${opUsername}.packages = [ config.my.programs.git.package ];
+
+        programs.fish.shellAbbrs = lib.mkIf config.programs.fish.enable { g = "git"; };
 
         warnings = lib.mkIf (opEmail == "operator@localhost") [
           "Git: Privacy data missing! Commits will be authored as 'operator@localhost'."

@@ -3,7 +3,7 @@
 # Invariants:
 # - Keys must be generated uniquely per host using ssh-forge script.
 # - Strictly consumes routing rules and authorized keys from external data bus.
-_: {
+{ self, ... }: {
   flake.nixosModules.programs-ssh =
     {
       lib,
@@ -35,10 +35,7 @@ _: {
 
       sshMonitor = pkgs.writeShellApplication {
         name = "ssh-rotation-monitor";
-        runtimeInputs = [
-          pkgs.coreutils
-          pkgs.libnotify
-        ];
+        runtimeInputs = [ pkgs.coreutils ];
         text = monitorScript;
       };
 
@@ -64,9 +61,17 @@ _: {
 
     in
     {
+      imports = [ self.nixosModules.core-identity ];
+
       options.my.programs.ssh.enable = lib.mkEnableOption "SSH capabilities";
 
       config = lib.mkIf config.my.programs.ssh.enable {
+        assertions = [
+          {
+            assertion = config.users.users.${opUsername}.isNormalUser or false;
+            message = "SSH requires the primary operator to be a normal user; enable core-operator or define users.users for my.operator.username.";
+          }
+        ];
         environment.systemPackages = [
           sshForge
           sshMonitor
@@ -158,13 +163,17 @@ _: {
           };
         };
 
-        users.users.${opUsername}.openssh.authorizedKeys.keys = hostAuthorizedKeys;
+        users.users.${opUsername}.openssh.authorizedKeys.keys =
+          lib.mkIf config.services.openssh.enable hostAuthorizedKeys;
 
         # ---------------------------------------------------------------------
         # Background Rotation Monitor
         # ---------------------------------------------------------------------
         systemd.user.services.ssh-rotation-monitor = {
           description = "Monitor SSH key age and notify if rotation is required";
+          # Optional desktop notification executable, if installed in the
+          # system profile. The monitor always reports to the journal.
+          path = [ "/run/current-system/sw" ];
           serviceConfig = {
             Type = "oneshot";
             ExecStart = "${lib.getExe sshMonitor}";

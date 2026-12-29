@@ -24,6 +24,7 @@ let
     }).config;
 
   configured = evaluate {
+    programs.nm-applet.enable = true;
     my.host.network.vpnProfiles.example-vpn = {
       gateway = "vpn.example.invalid/private";
       authGroup = "private";
@@ -138,6 +139,13 @@ lib.runTests {
       useragent = false;
       dispatcherScripts = [ ];
     };
+  };
+
+  testHeadlessVpnOmitsApplet = {
+    expr =
+      !minimal.programs.nm-applet.enable
+      && !(minimal.systemd.user.services ? nm-applet);
+    expected = true;
   };
 
   testDisabledModuleDoesNotCreateProfilesOrApplet = {

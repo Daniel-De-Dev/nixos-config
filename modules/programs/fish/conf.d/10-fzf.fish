@@ -11,6 +11,11 @@ set -gx FZF_DEFAULT_OPTS "--height 40% --layout=reverse --border --info=inline"
 
 if status is-interactive
     if type -q fzf_configure_bindings
-        eval 'fzf_configure_bindings --directory=\ct --git_log=\cg --history=\cr --variables=\cv'
+        # Git is optional even though the fuzzy-finder plugin is installed.
+        if type -q git
+            eval 'fzf_configure_bindings --directory=\ct --git_log=\cg --history=\cr --variables=\cv'
+        else
+            eval 'fzf_configure_bindings --directory=\ct --git_log= --git_status= --history=\cr --variables=\cv'
+        end
     end
 end

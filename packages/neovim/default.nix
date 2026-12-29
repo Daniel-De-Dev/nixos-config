@@ -5,11 +5,17 @@
   pkgs,
   wrapper-manager,
   appName ? null,
+  git ? pkgs.git,
 }:
 let
   nvimConfig = ../../modules/programs/neovim/config;
 
-  nvimDeps = with pkgs; [
+  # Git is required by the editor plugins; the installed editor may use the
+  # selected operator Git wrapper instead of the standalone default.
+  nvimDeps = [
+    git
+  ]
+  ++ (with pkgs; [
     lua-language-server
     nixd
     bash-language-server
@@ -27,7 +33,6 @@ let
     tinymist
     harper
 
-    git
     bat
     fzf
     ripgrep
@@ -37,7 +42,7 @@ let
 
     curl
     websocat
-  ];
+  ]);
 
   darkvoid-nvim = pkgs.vimUtils.buildVimPlugin {
     name = "darkvoid.nvim";
@@ -100,7 +105,6 @@ let
               value = "source ${nvimConfig}/init.lua";
               force = true;
             };
-            HYPRLAND_STUBS.value = "${pkgs.hyprland}/share/hypr/stubs";
           }
           // lib.optionalAttrs (appName != null) {
             NVIM_APPNAME = {
@@ -121,4 +125,8 @@ let
   };
 
 in
-wm-eval.config.wrappers.nvim.wrapped
+wm-eval.config.wrappers.nvim.wrapped.overrideAttrs (old: {
+  passthru = (old.passthru or { }) // {
+    gitPackage = git;
+  };
+})

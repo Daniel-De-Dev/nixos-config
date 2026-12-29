@@ -1,7 +1,7 @@
 -- TODO: Fix lsp to work on lua files here (via a repo specific .nvim file?)
 local mainMod = 'SUPER'
 local nested = '@nested@' == 'true'
-local applications = dofile('@applicationsPath@')
+local commands = dofile('@applicationsPath@')
 
 -- TODO: Audit the shortcut registry against Hyprland 0.57's newer Lua
 -- binding/dispatch/query API and stable IDs. Simplify only if action
@@ -91,35 +91,43 @@ end
 
 nixos_shortcuts.bind = bind
 
+-- The composition supplies only installed/selected commands. Do not register
+-- missing actions, including in the shortcut search registry.
+local function bind_command(keys, role, description, args, flags)
+  local command = commands[role]
+  if command then
+    return bind(
+      keys,
+      hl.dsp.exec_cmd(command .. (args or '')),
+      description,
+      flags
+    )
+  end
+end
+
 -- Hardware/session controls belong to the installed desktop.
-local function host_bind(...)
-  if not nested then return bind(...) end
+local function host_command(...)
+  if not nested then return bind_command(...) end
 end
 
 -- Core Applications
-bind(
-  mainMod .. ' + RETURN',
-  hl.dsp.exec_cmd(applications.terminal),
-  'Applications: Open terminal'
-)
-bind(
-  mainMod .. ' + B',
-  hl.dsp.exec_cmd(applications.browser),
-  'Applications: Open browser'
-)
-bind(
+bind_command(mainMod .. ' + RETURN', 'terminal', 'Applications: Open terminal')
+bind_command(mainMod .. ' + B', 'browser', 'Applications: Open browser')
+bind_command(
   mainMod .. ' + E',
-  hl.dsp.exec_cmd(applications.fileManager),
+  'fileManager',
   'Applications: Open file manager'
 )
-bind(
+-- TODO: Make the emoji picker consitantly styled, maybe integrated to the same
+-- type of if not a simialry styled menu with fuzzy search ect, recently used ect
+bind_command(
   mainMod .. ' + CTRL + E',
-  hl.dsp.exec_cmd(applications.emojiPicker),
+  'emojiPicker',
   'Applications: Open emoji picker'
 )
-bind(
+bind_command(
   mainMod .. ' + CTRL + C',
-  hl.dsp.exec_cmd(applications.calculator),
+  'calculator',
   'Applications: Open calculator'
 )
 
@@ -281,124 +289,89 @@ bind(
 )
 
 -- System & Media Controls (Function Keys)
--- Volume
-host_bind(
+host_command(
   'XF86AudioRaiseVolume',
-  hl.dsp.exec_cmd('wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+'),
+  'volume',
   'Audio: Raise volume',
+  ' set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+',
   { repeating = true }
 )
-host_bind(
+host_command(
   'XF86AudioLowerVolume',
-  hl.dsp.exec_cmd('wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-'),
+  'volume',
   'Audio: Lower volume',
+  ' set-volume @DEFAULT_AUDIO_SINK@ 5%-',
   { repeating = true }
 )
-host_bind(
+host_command(
   'XF86AudioMute',
-  hl.dsp.exec_cmd('wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle'),
-  'Audio: Toggle output mute'
+  'volume',
+  'Audio: Toggle output mute',
+  ' set-mute @DEFAULT_AUDIO_SINK@ toggle'
 )
-host_bind(
+host_command(
   'XF86AudioMicMute',
-  hl.dsp.exec_cmd('wpctl set-mute @DEFAULT_SOURCE@ toggle'),
-  'Audio: Toggle microphone mute'
+  'volume',
+  'Audio: Toggle microphone mute',
+  ' set-mute @DEFAULT_SOURCE@ toggle'
 )
 
--- Media Control
-host_bind(
-  'XF86AudioPlay',
-  hl.dsp.exec_cmd('playerctl play-pause'),
-  'Media: Play or pause'
-)
-host_bind('XF86AudioPause', hl.dsp.exec_cmd('playerctl pause'), 'Media: Pause')
-host_bind(
-  'XF86AudioNext',
-  hl.dsp.exec_cmd('playerctl next'),
-  'Media: Next track'
-)
-host_bind(
-  'XF86AudioPrev',
-  hl.dsp.exec_cmd('playerctl previous'),
-  'Media: Previous track'
-)
+host_command('XF86AudioPlay', 'media', 'Media: Play or pause', ' play-pause')
+host_command('XF86AudioPause', 'media', 'Media: Pause', ' pause')
+host_command('XF86AudioNext', 'media', 'Media: Next track', ' next')
+host_command('XF86AudioPrev', 'media', 'Media: Previous track', ' previous')
 
--- Brightness
-host_bind(
+host_command(
   'XF86MonBrightnessUp',
-  hl.dsp.exec_cmd('brightnessctl -q s +10%'),
-  'Display: Increase brightness'
+  'brightness',
+  'Display: Increase brightness',
+  ' -q s +10%'
 )
-host_bind(
+host_command(
   'XF86MonBrightnessDown',
-  hl.dsp.exec_cmd('brightnessctl -q s 10%-'),
-  'Display: Decrease brightness'
+  'brightness',
+  'Display: Decrease brightness',
+  ' -q s 10%-'
 )
 
--- Misc
-bind(
-  'XF86Calculator',
-  hl.dsp.exec_cmd(applications.calculator),
-  'Applications: Open calculator'
-)
-host_bind(
-  'XF86ScreenSaver',
-  hl.dsp.exec_cmd('loginctl lock-session'),
-  'Session: Lock screen'
-)
-
--- Utilities, Scripts & Visuals
-host_bind(
-  mainMod .. ' + CTRL + L',
-  hl.dsp.exec_cmd('loginctl lock-session'),
-  'Session: Lock screen'
-)
+bind_command('XF86Calculator', 'calculator', 'Applications: Open calculator')
 
 -- Planned AGS utility bindings
 -- TODO: SUPER + CTRL + Q: open the power menu.
 -- TODO: SUPER + SHIFT + B: reload or restart the shell.
 
-bind(
-  mainMod .. ' + SHIFT + W',
-  hl.dsp.exec_cmd('awww random'),
-  'Wallpaper: Random image'
-)
-bind(
-  mainMod .. ' + CTRL + W',
-  hl.dsp.exec_cmd('awww select'),
-  'Wallpaper: Select image'
-)
-
-local sc_script = '@scScriptPath@'
-local rec_script = '@recScriptPath@'
-
 -- Screenshots
-bind(
+bind_command(
   mainMod .. ' + PRINT',
-  hl.dsp.exec_cmd(sc_script .. ' screen'),
-  'Capture: Screenshot screen'
+  'screenshot',
+  'Capture: Screenshot screen',
+  ' screen'
 )
-bind(
+bind_command(
   mainMod .. ' + ALT + S',
-  hl.dsp.exec_cmd(sc_script .. ' area'),
-  'Capture: Screenshot area'
+  'screenshot',
+  'Capture: Screenshot area',
+  ' area'
 )
-bind(
+bind_command(
   mainMod .. ' + ALT + F',
-  hl.dsp.exec_cmd(sc_script .. ' active'),
-  'Capture: Screenshot active window'
+  'screenshot',
+  'Capture: Screenshot active window',
+  ' active'
 )
 
--- Screen Recording
-host_bind(
+-- Screen Recording (installed profile only)
+host_command(
   mainMod .. ' + ALT + R',
-  hl.dsp.exec_cmd(rec_script .. ' screen'),
-  'Capture: Record screen or stop recording'
+  'recording',
+  'Capture: Record screen or stop recording',
+  ' screen'
 )
-host_bind(
+host_command(
   mainMod .. ' + SHIFT + R',
-  hl.dsp.exec_cmd(rec_script .. ' area'),
-  'Capture: Record area or stop recording'
+  'recording',
+  'Capture: Record area or stop recording',
+  ' area'
 )
 
 -- TODO: Implement Blue light filter logic (time based and binds)
@@ -421,6 +394,9 @@ local function adjust_zoom(step)
     },
   })
 end
+
+-- TODO: make it so touchpad pinches require SUPER at least to be pressed,
+-- as now it zooms by simply gesturing on the mouse pad.
 
 -- Increase display zoom
 bind(

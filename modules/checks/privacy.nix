@@ -5,6 +5,7 @@
       lib = inputs.nixpkgs.lib;
       failures = import ../../tests/privacy.nix {
         inherit lib;
+        inherit (inputs.nixpkgs.lib) nixosSystem;
         modules = self.nixosModules;
       };
     in

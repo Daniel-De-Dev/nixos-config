@@ -1,4 +1,4 @@
-_: {
+{ self, ... }: {
   flake.nixosModules.core-locale =
     { config, ... }:
     let
@@ -9,6 +9,8 @@ _: {
       opMeasurementLocale = config.my.operator.locale.measurement;
     in
     {
+      imports = [ self.nixosModules.core-identity ];
+
       # Time Management
       time.timeZone = hostTz;
 

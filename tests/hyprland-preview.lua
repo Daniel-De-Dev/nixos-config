@@ -2,12 +2,24 @@
 local bindings = {}
 local bindingActions = {}
 local seenChords = {}
+local ids = {}
+local commands
+local original_dofile = dofile
+function dofile(path)
+  local value = original_dofile(path)
+  if path:match('applications%.lua$') then commands = value end
+  return value
+end
 local next_id = 0
 local dispatcher = {}
 setmetatable(dispatcher, {
   __index = function() return dispatcher end,
   __call = function() return {} end,
 })
+dispatcher.exec_cmd = function(command)
+  assert(type(command) == 'string' and command ~= '', 'Invalid launch command')
+  return { kind = 'exec', command = command }
+end
 -- These dispatchers accept one options table in Hyprland 0.57.
 dispatcher.window = setmetatable({
   fullscreen = function(options, ...)
@@ -51,6 +63,7 @@ hl = setmetatable({
     bindings[description] = keys
     bindingActions[description] = action
     next_id = next_id + 1
+    ids[chord] = next_id
     return {
       arg = next_id,
       enabled = true,
@@ -105,14 +118,93 @@ assert(
 )
 assert(bindings['Workspaces: Toggle special workspace'] == modifier .. ' + S')
 
-for _, description in ipairs({
+local installed = arg[3] == 'installed'
+assert(commands and commands.terminal, 'Missing required terminal command')
+local registered = {}
+for id in nixos_shortcuts.list():gmatch('%d+') do
+  registered[tonumber(id)] = true
+end
+-- Verify both the native binding and its presence in the search registry.
+local function check_command(role, description, chord, suffix)
+  local key = chord:upper()
+  local parts = {}
+  for part in key:gmatch('[^+]+') do
+    parts[#parts + 1] = part:match('^%s*(.-)%s*$')
+  end
+  table.sort(parts)
+  key = table.concat(parts, '+')
+  if commands[role] then
+    assert(seenChords[key] == description, description)
+    assert(registered[ids[key]], 'Not discoverable: ' .. description)
+    assert(
+      bindingActions[description].command == commands[role] .. (suffix or ''),
+      description
+    )
+  else
+    assert(not seenChords[key], 'Stale binding: ' .. description)
+    assert(not bindings[description], 'Stale shortcut: ' .. description)
+  end
+end
+check_command(
+  'terminal',
   'Applications: Open terminal',
-  'Applications: Open browser',
+  modifier .. ' + RETURN'
+)
+check_command('browser', 'Applications: Open browser', modifier .. ' + B')
+check_command(
+  'fileManager',
   'Applications: Open file manager',
+  modifier .. ' + E'
+)
+check_command(
+  'emojiPicker',
+  'Applications: Open emoji picker',
+  modifier .. ' + CTRL + E'
+)
+check_command(
+  'calculator',
+  'Applications: Open calculator',
+  modifier .. ' + CTRL + C'
+)
+check_command('calculator', 'Applications: Open calculator', 'XF86Calculator')
+check_command(
+  'volume',
+  'Audio: Raise volume',
+  'XF86AudioRaiseVolume',
+  ' set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+'
+)
+check_command('media', 'Media: Play or pause', 'XF86AudioPlay', ' play-pause')
+check_command(
+  'brightness',
+  'Display: Increase brightness',
+  'XF86MonBrightnessUp',
+  ' -q s +10%'
+)
+check_command(
+  'recording',
+  'Capture: Record screen or stop recording',
+  modifier .. ' + ' .. secondary .. ' + R',
+  ' screen'
+)
+if installed then
+  assert(bindings['Session: Lock screen'], 'Required lock binding absent')
+  assert(seenChords['XF86SCREENSAVER'] == 'Session: Lock screen')
+  assert(seenChords['CTRL+L+SUPER'] == 'Session: Lock screen')
+else
+  for description, keys in pairs(bindings) do
+    assert(not description:match('^Session:'), description)
+    assert(not description:match('^Audio:'), description)
+    assert(not description:match('^Media:'), description)
+    assert(not description:match('brightness$'), description)
+    assert(not description:match('^Capture: Record'), description)
+    if modifier == 'ALT' then assert(not keys:find('SUPER', 1, true), keys) end
+  end
+  assert(bindings['Preview: Close desktop'], 'Missing preview exit')
+end
+for _, description in ipairs({
   'Windows: Switch window',
   'Help: Search keyboard shortcuts',
   'Applications: Open application launcher',
-  'Preview: Close desktop',
 }) do
   assert(
     assert(bindings[description], description):match(
@@ -121,15 +213,7 @@ for _, description in ipairs({
     description
   )
 end
-for description, keys in pairs(bindings) do
-  assert(not description:match('^Session:'), description)
-  assert(not description:match('^Audio:'), description)
-  assert(not description:match('^Media:'), description)
-  assert(not description:match('brightness$'), description)
-  assert(not description:match('^Capture: Record'), description)
-  if modifier == 'ALT' then assert(not keys:find('SUPER', 1, true), keys) end
-end
 print(
-  'Preview application/AGS modifiers and host-control exclusions passed: '
+  'Command selection, shortcut registry and session boundaries passed: '
     .. modifier
 )

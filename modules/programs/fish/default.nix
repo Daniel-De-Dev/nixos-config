@@ -87,11 +87,20 @@
       wrappedFish = wm-eval.config.wrappers.fish.wrapped;
     in
     {
-      imports = [ self.nixosModules.core-palette ];
+      imports = [
+        self.nixosModules.core-palette
+        self.nixosModules.core-identity
+      ];
 
       options.my.programs.fish.enable = lib.mkEnableOption "Fish shell";
 
       config = lib.mkIf cfg.enable {
+        assertions = [
+          {
+            assertion = config.users.users.${opUsername}.isNormalUser or false;
+            message = "Fish requires the primary operator to be a normal user; enable core-operator or define users.users for my.operator.username.";
+          }
+        ];
         programs.fish = {
           enable = true;
           package = wrappedFish;

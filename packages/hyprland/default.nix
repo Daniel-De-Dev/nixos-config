@@ -70,7 +70,6 @@ let
     runtimeInputs = desktop.packages ++ [
       pkgs.coreutils
       pkgs.systemd
-      pkgs.xdg-terminal-exec
     ];
     # Keep evaluation independent of a generated file in the Nix store.
     text =
@@ -82,6 +81,7 @@ let
           "@bash@"
           "@config@"
           "@terminalDesktop@"
+          "@unsetOptionalEnvironment@"
         ]
         [
           "${pkgs.hyprland}/bin/Hyprland"
@@ -90,6 +90,12 @@ let
           "${pkgs.bashInteractive}/bin/bash"
           "${config}"
           desktop.terminalDesktop
+          (lib.concatMapStringsSep " " (name: "-u ${name}") (
+            lib.filter (name: !(builtins.hasAttr name desktop.environment)) [
+              "FILEMANAGER"
+              "BEMOJI_CUSTOM_LIST"
+            ]
+          ))
         ]
         (builtins.readFile ./launch.sh);
   };
@@ -109,10 +115,7 @@ let
               XKB_CONFIG_ROOT = "${pkgs.xkeyboard_config}/share/X11/xkb";
               XKB_CONFIG_EXTRA_PATH = "${xkb}";
               XDG_DATA_DIRS = lib.concatMapStringsSep ":" (p: "${p}/share") (
-                desktop.packages
-                ++ [
-                  pkgs.gsettings-desktop-schemas
-                ]
+                desktop.packages ++ [ pkgs.gsettings-desktop-schemas ]
               );
             }
           );

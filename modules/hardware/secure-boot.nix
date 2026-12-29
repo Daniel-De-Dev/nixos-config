@@ -3,7 +3,7 @@
 # Invariants:
 # - Requires manual sbctl key generation.
 # - Disables standard systemd-boot.
-_: {
+{ self, ... }: {
   flake.nixosModules.hardware-secure-boot =
     {
       lib,
@@ -29,7 +29,10 @@ _: {
       verifiedKernelPath = "${verifiedKernel}/${config.system.boot.loader.kernelFile}";
     in
     {
-      imports = [ inputs.lanzaboote.nixosModules.lanzaboote ];
+      imports = [
+        self.nixosModules.core-identity
+        inputs.lanzaboote.nixosModules.lanzaboote
+      ];
 
       options.my.hardware.secure-boot.enable =
         lib.mkEnableOption "Secure Boot via Lanzaboote";
@@ -68,7 +71,11 @@ _: {
             assertions = [
               {
                 assertion =
-                  config.my.host.security.kernelLockdown == "none" || cfg.verifyKernelModules;
+                  (
+                    config.my.host.security.kernelLockdown == "none"
+                    && !lib.any (lib.hasPrefix "lockdown=") config.boot.kernelParams
+                  )
+                  || cfg.verifyKernelModules;
                 message = "Lockdown with this Lanzaboote integration requires my.hardware.secure-boot.verifyKernelModules.";
               }
             ];

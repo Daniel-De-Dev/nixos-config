@@ -12,4 +12,3 @@ alias tree 'eza --tree --icons=auto --group-directories-first'
 # Test SHA-256 repository diff markers where relevant.
 alias cat bat
 alias grep rg
-alias vim nvim

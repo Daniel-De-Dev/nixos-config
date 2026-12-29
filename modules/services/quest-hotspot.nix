@@ -176,7 +176,15 @@ _: {
         assertions = [
           {
             assertion = config.networking.networkmanager.enable;
-            message = "The QuestVR hotspot requires NetworkManager.";
+            message = "The QuestVR hotspot requires networking.networkmanager.enable.";
+          }
+          {
+            assertion = config.networking.networkmanager.wifi.backend == "wpa_supplicant";
+            message = "QuestVR hotspot requires the wpa_supplicant NetworkManager backend for its fixed-channel uplink profiles.";
+          }
+          {
+            assertion = config.networking.firewall.enable;
+            message = "QuestVR hotspot requires the NixOS firewall for its scoped AP rules.";
           }
         ];
 

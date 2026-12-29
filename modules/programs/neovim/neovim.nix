@@ -1,6 +1,6 @@
 # Purpose: Expose the shared Neovim wrapper as a standalone app and system editor.
 # Scope: User-space terminal editor configuration.
-{ inputs, ... }: {
+{ inputs, self, ... }: {
   perSystem = { config, pkgs, ... }: {
     packages.nvim = pkgs.callPackage ../../../packages/neovim {
       inherit (inputs) wrapper-manager;
@@ -80,12 +80,32 @@
       opUsername = config.my.operator.username;
       wrappedNvim = pkgs.callPackage ../../../packages/neovim {
         inherit (inputs) wrapper-manager;
+        git =
+          if config.my.programs.git.enable or false then
+            config.my.programs.git.package
+          else
+            pkgs.git;
       };
     in
     {
+      imports = [ self.nixosModules.core-identity ];
+
       options.my.programs.nvim.enable = lib.mkEnableOption "Neovim";
       config = lib.mkIf cfg.enable {
+        assertions = [
+          {
+            assertion = config.users.users.${opUsername}.isNormalUser or false;
+            message = "Neovim requires the primary operator to be a normal user; enable core-operator or define users.users for my.operator.username.";
+          }
+        ];
         users.users.${opUsername}.packages = [ wrappedNvim ];
+        programs.fish.shellAbbrs = lib.mkIf config.programs.fish.enable {
+          v = "nvim .";
+          vi = "nvim";
+        };
+        programs.fish.shellAliases = lib.mkIf config.programs.fish.enable {
+          vim = "nvim";
+        };
         environment.variables = {
           EDITOR = "nvim";
           VISUAL = "nvim";

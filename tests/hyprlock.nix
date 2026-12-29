@@ -17,7 +17,13 @@ let
         modules.hardware-hibernation
         modules.hyprland-lock
         ({ lib, ... }: {
-          options.my.desktop.hyprland.enable = lib.mkEnableOption "test session";
+          options.my.desktop.hyprland = {
+            enable = lib.mkEnableOption "test session";
+            extraBindings = lib.mkOption {
+              type = lib.types.listOf lib.types.str;
+              default = [ ];
+            };
+          };
           config = {
             my.desktop.hyprland.enable = true;
             boot.isContainer = true;
@@ -47,12 +53,19 @@ let
     };
   };
   invalid = evaluate { my.desktop.hyprland.idle.suspendAfter = 1; };
+  noIdle = evaluate { services.hypridle.enable = lib.mkForce false; };
+  noLock = evaluate {
+    systemd.user.services.hyprlock.enable = lib.mkForce false;
+  };
   idle = config: config.services.hypridle.package.idleText;
   screen = config: config.programs.hyprlock.package.configText;
 in
 lib.runTests {
   testDisabledDesktopDoesNotEnableLockServices = {
-    expr = !disabled.programs.hyprlock.enable && !disabled.services.hypridle.enable;
+    expr =
+      !disabled.programs.hyprlock.enable
+      && !disabled.services.hypridle.enable
+      && disabled.my.desktop.hyprland.extraBindings == [ ];
     expected = true;
   };
   testSleepPolicyFollowsConfiguredHibernation = {
@@ -95,6 +108,29 @@ lib.runTests {
       has "timeout = 60" (idle custom)
       && has "timeout = 120" (idle custom)
       && !has "action = \"disable\"" (idle custom);
+    expected = true;
+  };
+  testRequiredLockProviderCannotBeDisabled = {
+    expr =
+      lib.all
+        (
+          config:
+          lib.any (
+            entry:
+            !entry.assertion
+            && has "requires its configured hyprlock and hypridle" entry.message
+          ) config.assertions
+        )
+        [
+          noIdle
+          noLock
+        ];
+    expected = true;
+  };
+  testManualBindingsFollowLockCommand = {
+    expr =
+      builtins.length plain.my.desktop.hyprland.extraBindings == 2
+      && lib.all (has "${plain.systemd.package}/bin/loginctl lock-session") plain.my.desktop.hyprland.extraBindings;
     expected = true;
   };
   testInvalidTimerOrderingIsRejected = {

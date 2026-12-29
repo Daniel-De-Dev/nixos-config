@@ -1,0 +1,285 @@
+# Test the concrete composition and its NixOS consumers, not a generic app registry.
+{
+  lib,
+  pkgs,
+  inputs,
+  modules,
+  configurations,
+  preview,
+}:
+let
+  compose =
+    extra:
+    import ../packages/hyprland/desktop.nix (
+      {
+        inherit lib pkgs;
+        inherit (inputs) wrapper-manager;
+      }
+      // extra
+    );
+  defaults = compose { };
+  # Explicit fixtures keep the tests useful even if the actual defaults change.
+  theme =
+    (lib.evalModules {
+      specialArgs = { inherit pkgs; };
+      modules = [ ../themes/module.nix ];
+    }).config.my.theme;
+  baseline = compose {
+    terminal = import ../packages/ghostty/desktop.nix { inherit pkgs theme; };
+    browser = import ../packages/brave/desktop.nix {
+      inherit pkgs theme;
+      inherit (inputs) wrapper-manager;
+    };
+    fileManager = pkgs.yazi;
+    emojiPicker = pkgs.bemoji;
+    calculator = pkgs.qalculate-qt;
+  };
+  removed = compose {
+    terminal = {
+      id = "foot";
+      package = pkgs.foot;
+      desktopId = "foot.desktop";
+    };
+    browser = null;
+    fileManager = null;
+    emojiPicker = null;
+    calculator = null;
+  };
+  swapped = compose {
+    terminal = {
+      id = "foot";
+      package = pkgs.foot;
+      desktopId = "foot.desktop";
+    };
+    browser = {
+      package = pkgs.firefox;
+      desktopId = "firefox.desktop";
+    };
+    fileManager = pkgs.yazi;
+  };
+  headless =
+    extra:
+    (inputs.nixpkgs.lib.nixosSystem {
+      system = pkgs.stdenv.hostPlatform.system;
+      specialArgs = {
+        inherit inputs;
+        machine = "headless";
+      };
+      modules = [
+        modules.programs-fish
+        {
+          boot.isContainer = true;
+          system.stateVersion = "26.11";
+          users.users.operator.isNormalUser = true;
+          my.programs.fish.enable = true;
+        }
+      ]
+      ++ extra;
+    }).config;
+  minimal = headless [ ];
+  editor = headless [
+    modules.programs-nvim
+    { my.programs.nvim.enable = true; }
+  ];
+  disabledDesktop = headless [ modules.hyprland ];
+  missingUser = headless [
+    { users.users.operator.isNormalUser = lib.mkForce false; }
+  ];
+  operator = headless [
+    modules.core-operator
+    { my.host.ssh.authorizedKeys = [ "unused-test-key" ]; }
+  ];
+  editorPackage =
+    cfg:
+    lib.findFirst (
+      p: p ? gitPackage
+    ) null cfg.users.users.${cfg.my.operator.username}.packages;
+  # Deliberately use native option values rather than the presence of packages.
+  hostCommands =
+    config:
+    import ../packages/hyprland/host-commands.nix {
+      inherit lib config;
+      brightness = "/mock/brightnessctl";
+      recording = "/mock/record";
+    };
+  noAudio = hostCommands minimal;
+  audio = hostCommands (headless [
+    modules.hardware-audio
+    { my.hardware.audio.enable = true; }
+  ]);
+  hosts = map (
+    host:
+    let
+      cfg = host.config;
+      profile = compose {
+        inherit (host) pkgs;
+        theme = cfg.my.theme;
+      };
+    in
+    {
+      inherit cfg profile;
+    }
+  ) (lib.attrValues configurations);
+  has =
+    needle: haystack:
+    lib.hasInfix (builtins.unsafeDiscardStringContext needle) haystack;
+in
+{
+  inherit
+    removed
+    swapped
+    noAudio
+    audio
+    ;
+  failures = lib.runTests {
+    testPreviewUsesSameSelection = {
+      expr =
+        preview.desktop.terminalDesktop == defaults.terminalDesktop
+        && preview.desktop.fishInit == defaults.fishInit
+        && lib.attrNames preview.desktop.commands == lib.attrNames defaults.commands;
+      expected = true;
+    };
+
+    testOriginalProvidersKeepIdentitiesAndPolicy = {
+      expr =
+        baseline.terminalDesktop == "com.mitchellh.ghostty.desktop"
+        && has "abbr gssh" baseline.fishInit
+        && has "abbr gkeys" baseline.fishInit
+        && baseline.mimeDefaults."inode/directory" == "yazi-ghostty.desktop"
+        && baseline.mimeDefaults."application/pdf" == "brave-browser.desktop"
+        && baseline.etc ? "brave/policies/managed/default.json"
+        && lib.elem "brave" baseline.unfree;
+      expected = true;
+    };
+
+    testRemovedRolesLeaveNoIntegration = {
+      expr =
+        lib.attrNames removed.applications == [ "terminal" ]
+        &&
+          lib.attrNames removed.commands == [
+            "screenshot"
+            "terminal"
+          ]
+        && removed.fishInit == ""
+        && removed.etc == { }
+        && removed.mimeDefaults == { }
+        && !(removed.environment ? FILEMANAGER)
+        && !(removed.environment ? BEMOJI_CUSTOM_LIST)
+        && !(lib.elem "brave" removed.unfree)
+        && lib.all (
+          p:
+          !has "brave" (lib.getName p)
+          && !has "ghostty" (lib.getName p)
+          && !has "yazi" (lib.getName p)
+        ) removed.packages;
+      expected = true;
+    };
+
+    testSwappingProvidersRecalculatesIntegration = {
+      expr =
+        swapped.terminalDesktop == "foot.desktop"
+        && swapped.fishInit == ""
+        && swapped.etc == { }
+        && swapped.mimeDefaults."inode/directory" == "yazi-foot.desktop"
+        && swapped.mimeDefaults."application/pdf" == "firefox.desktop"
+        && has (lib.getExe pkgs.xdg-terminal-exec) swapped.commands.fileManager
+        && has (lib.getExe pkgs.yazi) swapped.commands.fileManager
+        && !has "ghostty" swapped.commands.fileManager
+        && !(lib.elem "brave" swapped.unfree);
+      expected = true;
+    };
+
+    testMissingRequiredTerminalFails = {
+      expr =
+        (builtins.tryEval (compose {
+          terminal = null;
+        })).success;
+      expected = false;
+    };
+
+    testHeadlessFishHasNoDesktopOrEditorIntegrations = {
+      expr =
+        minimal.programs.fish.enable
+        && !has "gssh" minimal.programs.fish.interactiveShellInit
+        && !has "gkeys" minimal.programs.fish.interactiveShellInit
+        && !(minimal.programs.fish.shellAbbrs ? g)
+        && !(minimal.programs.fish.shellAbbrs ? v)
+        && !(minimal.programs.fish.shellAbbrs ? ngc)
+        && !(minimal.programs.fish.shellAliases ? vim)
+        && !(minimal.environment.variables ? HYPRLAND_STUBS);
+      expected = true;
+    };
+
+    testEditorWithoutDesktopOrManagedGit = {
+      expr =
+        editor.programs.fish.shellAbbrs ? v
+        && editor.programs.fish.shellAbbrs ? vi
+        && editor.programs.fish.shellAliases ? vim
+        && !(editor.programs.fish.shellAbbrs ? g)
+        && !(editor.environment.variables ? HYPRLAND_STUBS)
+        && toString (editorPackage editor).gitPackage == toString pkgs.git;
+      expected = true;
+    };
+
+    testDisabledDesktopEvenWhenImported = {
+      expr =
+        !disabledDesktop.programs.hyprland.enable
+        && !disabledDesktop.services.hypridle.enable
+        && disabledDesktop.my.desktop.hyprland.extraBindings == [ ]
+        && !has "gssh" disabledDesktop.programs.fish.interactiveShellInit
+        && !(disabledDesktop.environment.variables ? HYPRLAND_STUBS);
+      expected = true;
+    };
+
+    testMissingOperatorFailsClearly = {
+      expr = lib.any (
+        entry:
+        has "Fish requires the primary operator" entry.message && !entry.assertion
+      ) missingUser.assertions;
+      expected = true;
+    };
+
+    testOperatorPermissionsFollowProviders = {
+      expr =
+        operator.users.users.operator.openssh.authorizedKeys.keys == [ ]
+        && !(lib.elem "networkmanager" operator.users.users.operator.extraGroups)
+        && !(lib.elem "fel" operator.users.users.operator.extraGroups);
+      expected = true;
+    };
+
+    testOnlyEnabledAudioServicesSupplyCommands = {
+      expr =
+        !(noAudio ? volume)
+        && !(noAudio ? media)
+        && has "/bin/wpctl" audio.volume
+        && has "/bin/playerctl" audio.media;
+      expected = true;
+    };
+
+    testHostsFollowSelectedProviders = {
+      expr = lib.all (
+        { cfg, profile }:
+        cfg.xdg.terminal-exec.settings.default == [ profile.terminalDesktop ]
+        && lib.all (
+          name:
+          lib.elem profile.mimeDefaults.${name} (
+            lib.toList cfg.xdg.mime.defaultApplications.${name}
+          )
+        ) (lib.attrNames profile.mimeDefaults)
+        && has profile.fishInit cfg.programs.fish.interactiveShellInit
+        && cfg.programs.fish.shellAbbrs ? g
+        && cfg.programs.fish.shellAbbrs ? v
+        &&
+          toString (editorPackage cfg).gitPackage == toString cfg.my.programs.git.package
+        && cfg.environment.variables ? HYPRLAND_STUBS
+        && cfg.programs.hyprlock.enable
+        && cfg.services.hypridle.enable
+        && cfg.programs.nm-applet.enable
+        && lib.all (
+          name: cfg.environment.etc.${name}.text == profile.etc.${name}.text
+        ) (lib.attrNames profile.etc)
+      ) hosts;
+      expected = true;
+    };
+  };
+}

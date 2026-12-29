@@ -1,6 +1,6 @@
 # Purpose: VPN client support and managed VPN profiles.
 # Scope: NetworkManager VPN integration.
-_: {
+{ self, ... }: {
   flake.nixosModules.services-vpn =
     {
       config,
@@ -27,6 +27,8 @@ _: {
       });
     in
     {
+      imports = [ self.nixosModules.core-identity ];
+
       options.my.services.vpn.enable = lib.mkEnableOption "VPN support";
 
       config = lib.mkIf cfg.enable {
@@ -51,9 +53,8 @@ _: {
         # connecting/disconnecting, SSO authentication dialogue
         # and secrets. Retain the NetworkManager plugin/dialog and applet
         # if native AGS cannot replicate the required authentication UX.
-        programs.nm-applet.enable = true;
-
-        systemd.user.services.nm-applet = {
+        # The desktop may choose nm-applet; the VPN does not require it.
+        systemd.user.services.nm-applet = lib.mkIf config.programs.nm-applet.enable {
           environment.WEBKIT_DISABLE_DMABUF_RENDERER = "1";
           serviceConfig = {
             Restart = "on-failure";

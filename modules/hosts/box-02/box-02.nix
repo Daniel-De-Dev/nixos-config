@@ -37,7 +37,6 @@
       self.nixosModules.programs-ssh
       self.nixosModules.programs-fish
       self.nixosModules.programs-nvim
-      self.nixosModules.programs-brave
     ];
   };
 }

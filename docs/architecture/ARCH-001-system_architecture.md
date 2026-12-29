@@ -40,67 +40,59 @@ Privacy data injects from external repository (`inputs.privacy`). Data routes in
 
 # 4. Boundaries
 
-Hosts assemble modules. Modules expose `my.*` options. Modules do not import other modules directly.
+Hosts select major profiles and configure hardware. Shared schemas and
+deliberate, required module imports are allowed. Importing an interface must
+not silently enable an unrelated profile. In particular, importing
+`core-identity` exposes typed data without loading privacy credentials or
+creating the operator. `core-privacy` and `core-operator` supply that data and
+account separately. `core-unfree` is the shared package allowlist interface,
+each provider contributes its own required entries.
 
-## TODO: Make cross-component dependencies and integrations explicit
+## Component dependencies and integrations
 
-Audit incrementally. The objective is that changing or removing a component
-also removes its integrations and that missing required functionality fails
-clearly at evaluation time. Do not introduce a general plugin framework.
+Use three distinct contracts:
 
-- Distinguish required dependencies, optional integrations and runtime
-  conditions. Use concrete package references (`lib.getExe`, wrapper
-  dependencies, `runtimeInputs`) for executable dependencies. These do not
-  imply that a corresponding service or NixOS module is enabled.
-- Assert actual required roles/services and their configuration where they
-  cannot already be guaranteed through explicit composition. Include the
-  consumer, missing provider and remedy in the message. Do not assert that a
-  package merely exists in nixpkgs, or assert every dependency redundantly.
-- Optional integrations should be contributed by the provider or a small
-  composition/integration module, enabled only when the relevant components
-  are selected. Consumers should receive only their required data or
-  fragments, not know the implementation of every optional application.
-  Omit unused integration data; do not silently emit broken commands.
-- Prefer normal Nix functions, existing typed `my.*` options and native
-  module facilities. Introduce an option only if it solves a real ownership,
-  composition or override need. Avoid generic registries, one enable
-  switch per package, and abstract provider types merely to support
-  hypothetical alternatives. Review the boundary rule above: shared
-  interfaces and deliberate required imports differ from leaf modules
-  implicitly enabling unrelated features.
-- **Ghostty / Fish:** move `gssh` and `gkeys` ownership out of the base Fish
-  abbreviations and into the selected Ghostty integration. Let Fish consume
-  an optional fragment or typed contribution; reuse its existing wrapper
-  and initialization machinery. The fragment should not be present on a
-  Fish-only/headless host or after selecting a different terminal. Retain
-  the interactive/Ghostty runtime guard and the explicit SSH setup; do not
-  wrap ordinary SSH or introduce a Ghostty closure dependency for headless
-  Fish. Audit other Fish aliases against their actual installed tools.
-- **Hyprland / applications:** extend the existing composition in
-  `packages/hyprland/desktop.nix`, not a parallel application registry.
-  Derive launch commands, desktop IDs, package installation, default
-  application selection (where configured) and integrations from the same
-  selected provider. Audit terminal/file-manager, browser (including Brave
-  policies and extensions), calculator, emoji picker and other literal
-  commands in bindings, autostart and scripts. Omit optional bindings
-  from both the compositor and shortcut search when the action is absent.
-  If a role is required by the chosen desktop profile, select its provider
-  explicitly or assert an actionable configuration error. Reuse the
-  existing AGS integration and extraBindings/extraLayerRules pattern.
-- **Hyprland / session locking:** keep the installed session's lock path,
-  service, keybindings, idle policy and lock-before-suspend guarantees
-  consistent. Treat the lock provider as required for this desktop's
-  security policy; never silently disable locking or use an insecure
-  fallback. Keep nested preview behavior isolated from host locking.
-- **Acceptance:** evaluate both existing hosts and a minimal non-graphical
-  Fish configuration (for a future VPS). Test removing an optional
-  provider and replacing a chosen application without stale generated
-  bindings, shell fragments, launch paths, desktop associations or
-  provider-specific policy. Test a missing required provider and verify a
-  helpful evaluation error. Check both installed Hyprland and nested
-  preview, including shortcut discovery and SSH/non-TTY behavior. Add
-  focused evaluation/rendering tests to the existing flake checks; run
-  the checks and smoke-test real locking separately.
+| Kind     | Contract                                                                                                                                                        | Example                                                                                        |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Required | Explicit import, concrete package reference, or assertion against the effective NixOS configuration. Fail with a remedy, not a fallback that breaks the policy. | Hyprland's configured lock and idle services, operator user, VPN's NetworkManager and resolved |
+| Optional | The selected provider contributes the package, launch command, integration or native option. Omit it when absent.                                               | Brave policies, Ghostty shortcuts, Git/editor abbreviations, media keys                        |
+| Runtime  | Check availability or state where it cannot be known declaratively.                                                                                             | Terminal session capabilities, fzf Git commands, notification daemon, connected displays       |
+
+A package in nixpkgs is not evidence of an enabled service. Use native module
+options when available. Only introduce a custom option when the configuration
+really needs a separate interface. Avoid a universal application registry,
+parallel enable flags, and abstractions that are only useful for hypothetical
+alternatives.
+
+### Desktop composition
+
+`packages/hyprland/desktop.nix` is the shared selection point for both the
+installed desktop and nested preview. Its terminal is required; browser,
+terminal-based file manager, calculator and emoji picker are optional
+(`null` removes that role). Each selected provider supplies only the
+information needed by the composition. For example, to change terminal, edit
+the default selection in that file:
+
+```nix
+terminal ? {
+  id = "foot";
+  package = pkgs.foot;
+  desktopId = "foot.desktop";
+},
+browser ? null,
+```
+
+The terminal record supplies a real XDG terminal desktop ID and a short ID
+for the generated file manager desktop entry. The browser record supplies
+its package and desktop ID; optional `etc` and `unfree` attributes carry
+provider-specific installed policy and allowlist entries.
+
+### Hardware
+
+Hardware profiles contribute their own drivers, permissions and service
+settings. Missing monitor/battery/GPU/hibernation information means the
+normal/default non-specialized behavior. Keep the explicit boot security
+and hibernation assertions; do not infer actual guarantees from a package.
 
 # 5. Related Documentation
 

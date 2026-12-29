@@ -7,7 +7,7 @@
   kbLayout ? "us",
   autostartConf,
   monitorRules,
-  recScriptPath ? "${pkgs.coreutils}/bin/false",
+  hostCommands ? { },
   extraBindings ? [ ],
   extraLayerRules ? [ ],
   nested ? false,
@@ -20,17 +20,12 @@ let
     inactiveColor = "0xff${lib.removePrefix "#" colors.border}";
   };
   applicationsConf = pkgs.writeText "applications.lua" (
-    "return " + lib.generators.toLua { } desktop.commands
+    "return " + lib.generators.toLua { } (desktop.commands // hostCommands)
   );
   bindsConf = pkgs.writeText "binds.lua" (
     builtins.replaceStrings
-      [ "@scScriptPath@" "@recScriptPath@" "@nested@" "@applicationsPath@" ]
-      [
-        (lib.getExe desktop.screenshot)
-        recScriptPath
-        (lib.boolToString nested)
-        "${applicationsConf}"
-      ]
+      [ "@nested@" "@applicationsPath@" ]
+      [ (lib.boolToString nested) "${applicationsConf}" ]
       (builtins.readFile (src + /binds.lua))
     + "\n"
     + lib.concatStringsSep "\n" extraBindings

@@ -1,6 +1,6 @@
 # Purpose: Governs baseline cryptography, access control, and network defense.
 # Scope: System-wide security defaults.
-_: {
+{ self, ... }: {
   flake.nixosModules.core-security =
     {
       lib,
@@ -14,6 +14,7 @@ _: {
       hostKernelLockdown = config.my.host.security.kernelLockdown;
     in
     {
+      imports = [ self.nixosModules.core-identity ];
 
       # =======================================================================
       # KERNEL & HARDWARE HARDENING
@@ -189,7 +190,7 @@ _: {
           factor = "4";
           maxtime = "168h";
         };
-        jails.sshd.settings = {
+        jails.sshd.settings = lib.mkIf config.services.openssh.enable {
           mode = "aggressive";
           backend = "systemd";
           journalmatch = "_SYSTEMD_UNIT=sshd.service + _COMM=sshd";
