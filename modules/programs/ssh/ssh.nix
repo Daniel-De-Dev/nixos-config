@@ -97,6 +97,12 @@ _: {
           enable = true;
           openFirewall = false; # Host must explicitly open port 22
 
+          # TODO: Evaluate NixOS's new hybrid ML-DSA44/Ed25519 host-key
+          # default with OpenSSH 10.6p2. Check upstream algorithm support and
+          # any required opt-in, client compatibility, rotation/known_hosts
+          # and authorized-key procedures. Keep the existing trusted Ed25519
+          # host key; stage and verify new keys without accepting unknown keys
+          # or locking out existing SSH clients.
           hostKeys = [
             {
               path = "/etc/ssh/ssh_host_ed25519_key";
@@ -111,6 +117,11 @@ _: {
             PubkeyAuthentication = true;
             AuthenticationMethods = "publickey";
 
+            # TODO: Review the explicit algorithm lists against current OpenSSH
+            # defaults; test mlkem768x25519-sha256 (hybrid post-quantum KEX) and
+            # prefer modern, interoperable algorithms without weakening the cipher/
+            # MAC or authentication policy. Verify ssh -Q kex, sshd -t/-T and a
+            # real negotiated session before changing production settings.
             # Hardened Cryptography
             KexAlgorithms = [
               "sntrup761x25519-sha512@openssh.com"

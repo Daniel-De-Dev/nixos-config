@@ -47,8 +47,6 @@
         touch "$out"
       '';
     };
-  # TODO: Add a top bar that shows various icons and information ect
-  # (time, icons, vpn, wifi, battery, date, calendar (sync with personal?)...)
 
   flake.nixosModules.hyprland =
     {
@@ -119,7 +117,10 @@
         inherit (cfg) extraBindings extraLayerRules;
       };
 
-      # TODO: Add keyboard layout short cut and add keybind shortcut for hyprland
+      # TODO: Add the keyboard layout/shortcut UX using Hyprland 0.57
+      # device queries (hl.get_devices) and expanded monitor metadata.
+      # Present active layout and display information in AGS; preserve
+      # existing XKB compose/layout bindings, device identities and monitors.
 
       sessionEnv = lib.mapAttrs (_: value: { inherit value; }) (
         desktop.environment
@@ -198,6 +199,13 @@
       };
 
       config = lib.mkIf cfg.enable {
+        # TODO: Verify Hyprland 0.57 realtime scheduling via RTKit with the
+        # new NixOS module (no CAP_SYS_NICE wrapper). Check the running session
+        # and nested preview; keep audio RTKit and avoid reintroducing privilege.
+        #
+        # TODO: Look into why when trying to share screen, that the prompt shows
+        # up twice, and if the UI for it can also be made to match the AGS system
+        # globals.
         programs.hyprland = {
           enable = true;
           xwayland.enable = true;
@@ -223,8 +231,19 @@
 
             gpu-screen-recorder-gtk
 
-            # TODO: Remove the temporary workaround once nixpkgs PR #607213 reaches nixos-unstable.
-            # TODO: Integrate Proton VPN to start up automatically.
+            # TODO: Drop this Proton VPN 4.22.0 metadata override when
+            # nixpkgs PR #607213 is in the pinned package. Confirm the
+            # unmodified derivation builds and starts before removing it.
+            #
+            # TODO: Test Proton VPN 4.22's new protocol architecture and
+            # Stealth on restrictive networks; verify tray, browser sign-in
+            # and DNS/kill-switch behavior. Evaluate withSplitTunneling =
+            # true (and daemon integration) only for a justified bypass
+            # workflow; test routing and leaks before enabling by default.
+            #
+            # TODO: Manage Proton VPN startup separately under the user
+            # graphical session. The old dispatcher-only autostart never
+            # launched it; verify login, restart and tray behavior.
             (proton-vpn.overrideAttrs (
               old:
               lib.optionalAttrs
@@ -236,6 +255,9 @@
             ))
           ]);
 
+        # TODO: Re-test cursor rendering without legacy WLR_NO_HARDWARE_CURSORS
+        # on Hyprland/Aquamarine 0.57, including NVIDIA and nested preview; prefer
+        # native cursor settings if required. Remove one workaround at a time.
         environment.sessionVariables = desktop.environment // {
           WLR_NO_HARDWARE_CURSORS = "1";
         };
@@ -312,6 +334,11 @@
           "video/mp4" = desktop.browserDesktop;
         };
 
+        # TODO: Use programs.gpu-screen-recorder.gtk.enable = true (new NixOS
+        # option) rather than separately installing gpu-screen-recorder-gtk.
+        # Verify backend/frontend use the same configured package and privilege
+        # wrappers. Test app-specific audio recording and NVENC API negotiation
+        # in 6.2.4, including screen capture after NVIDIA suspend/resume.
         programs.gpu-screen-recorder.enable = true;
       };
     };

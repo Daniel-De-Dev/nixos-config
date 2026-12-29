@@ -9,6 +9,10 @@
 }:
 let
   python = python3.withPackages (ps: [ ps.pillow ]);
+  # TODO: Remove wl-clipboard-mime.patch once a nixpkgs wl-clipboard
+  # release includes upstream PR #297 (CLIPBOARD_TYPE in --watch mode).
+  # The current 2.3.0 recipe lacks it even though upstream merged it;
+  # verify text, images, file MIME and clipboard tests with vanilla package.
   clipboard = wl-clipboard.overrideAttrs (old: {
     patches = (old.patches or [ ]) ++ [ ./wl-clipboard-mime.patch ];
   });

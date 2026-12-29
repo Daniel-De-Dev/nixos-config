@@ -4,7 +4,7 @@
 
     imports = [
       self.nixosModules.box-02Hardware
-      inputs.spicetify-nix.nixosModules.default # TODO: Integrate this more properly, move to hyprland maybe?
+      inputs.spicetify-nix.nixosModules.default
     ];
 
     my.core.fonts.enable = true;
@@ -12,6 +12,10 @@
     # TODO: Set my.hardware.power.batteryId = "BAT0" (confirmed by ACPI).
     # Verify UPower and battery reporting in WirePlumber and the lock screen.
     my.hardware.audio.enable = true;
+    # TODO: Revalidate the Broadcom CV3Plus TOD driver 6.4.372 after the
+    # upgrade: enrollment, fprintd verification, login and sudo PAM,
+    # including resume. Keep a working password fallback; see the
+    # existing Hyprlock authentication TODO for lock-screen paths.
     my.hardware.fingerprint = {
       enable = true;
       driver = pkgs.libfprint-2-tod1-broadcom-cv3plus;
@@ -80,6 +84,10 @@
 
     system.stateVersion = "24.11";
 
+    # TODO: Define a shared declarative mpv 0.42 configuration if useful.
+    # Test gpu-next/hardware decoding, HDR signaling and scRGB on box-01's
+    # OLED, plus normal SDR playback on box-02. Verify HTTPS certificate
+    # validation and new HTTP/2/3 backend with representative media.
     # INFO: TEMPORARY -----
     environment.systemPackages = with pkgs; [
       obsidian
@@ -126,10 +134,10 @@
         colorScheme = "mocha";
       };
 
-    # TODO: Make apps and widgets available to easily start up GUI for network management and Bluetooth/speaker/microphone/display/volume/brightness management
-    # TODO: Monitor intermittent Intel Bluetooth hci0 firmware errors (-38/-110).
-    # A fresh Linux 7.4.0 boot loaded firmware on the first attempt; verify pairing
-    # and resume.
+    # TODO: Re-test intermittent Intel Bluetooth hci0 firmware errors
+    # (-38/-110) with Linux 7.4 and linux-firmware 20261224. One fresh
+    # 7.4.0 boot succeeded; verify repeated cold boots, AirPods pairing,
+    # suspend/hibernate/resume and journal errors before closing.
     hardware.bluetooth.enable = true;
     # --------
   };

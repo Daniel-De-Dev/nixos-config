@@ -10,6 +10,10 @@
   batteryCommand,
 }:
 let
+  # TODO: Enable Hyprlock 0.9.7's general:disable_screencopy = true
+  # since the background is a wallpaper, not a desktop screenshot.
+  # Verify lock/unlock, wallpaper, blur and multiple displays.
+  # This only prevents Hyprlock's own screencopy, not system-wide capture.
   inherit (theme) colors fonts fontSizes;
   color = value: "rgb(${lib.removePrefix "#" value})";
   label =

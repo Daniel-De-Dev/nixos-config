@@ -1,6 +1,11 @@
 -- Fixes the EmmyLua type inference error for `vim.keymap.set`
 local map = function(mode, lhs, rhs, opts) vim.keymap.set(mode, lhs, rhs, opts) end
 
+-- TODO: Evaluate Neovim 0.13 native multicursor editing (Q, visual Q,
+-- zq and related motions; see :help multicursor and :help news). Check
+-- Q macro replay changes and the Ctrl-L window binding before choosing
+-- mappings.
+
 -- Normal mode mappings
 map('n', '<leader>w', '<cmd>w<CR>', { desc = 'Buffer: Save (Write)' })
 map('n', '<leader>qq', '<cmd>q<CR>', { desc = 'Editor: Quit Neovim' })

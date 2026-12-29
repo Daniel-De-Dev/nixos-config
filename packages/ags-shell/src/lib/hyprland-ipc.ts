@@ -3,6 +3,11 @@ import Gio from "gi://Gio?version=2.0";
 import GLib from "gi://GLib?version=2.0";
 import { eventName } from "./hyprland";
 
+// TODO: Revalidate workspace/window event names and payloads in Hyprland
+// 0.57, including named workspaces, reconnects, layout changes and monitor
+// hotplug. Use native query APIs for device/monitor state where appropriate;
+// keep event-driven updates and lightweight direct IPC unless Astal offers
+// a demonstrably simpler, equally reliable and lower-cost integration.
 // Share one event socket between the two Hyprland menus. Query only on map
 // or relevant events, rather than polling or constructing AstalHyprland's
 // full monitor/workspace/client object graph.

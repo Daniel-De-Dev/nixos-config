@@ -1,4 +1,10 @@
-# TODO: Wrap and configure yazi
+# TODO: Configure Yazi through pkgs.yazi.override (settings, plugins,
+# flavors and initLua, as supported by the pinned package) rather than
+# duplicating wrapper logic. Preserve the shared desktop/preview launch
+# path and existing MIME/opener intent below.
+#
+# TODO: Test Ghostty 1.4's expanded Kitty graphics protocol with Yazi
+# image previews and image cleanup on resize/exit before adding plugins.
 # [opener]
 # # Define a custom execution block for Brave
 # brave = [

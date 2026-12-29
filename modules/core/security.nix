@@ -145,6 +145,11 @@ _: {
         };
       };
 
+      # TODO: Validate sudo-rs 0.2.16 PAM/password timeouts and three
+      # attempts with current settings and fingerprint authentication.
+      # Evaluate native run0 persistentAuth and structured security.polkit.settings
+      # as existing optional alternatives; preserve the current sudo-rs policy
+      # unless functional and security equivalence is demonstrated.
       security.sudo.enable = false;
       security.sudo-rs = {
         enable = true;

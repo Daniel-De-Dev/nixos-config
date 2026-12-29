@@ -3,6 +3,10 @@ local mainMod = 'SUPER'
 local nested = '@nested@' == 'true'
 local applications = dofile('@applicationsPath@')
 
+-- TODO: Audit the shortcut registry against Hyprland 0.57's newer Lua
+-- binding/dispatch/query API and stable IDs. Simplify only if action
+-- descriptions, submaps, stale-selection rejection and nested ALT preview
+-- semantics survive; run hyprland config/shortcut checks and AGS tests.
 -- Expose supported actions to shortcut search alongside their keyboard bindings.
 local actions = {}
 nixos_shortcuts = {}

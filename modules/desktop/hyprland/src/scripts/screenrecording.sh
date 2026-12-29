@@ -57,6 +57,11 @@ fi
 # Start New Recording
 FILE="${DIR}/Recording_$(date +%Y-%m-%d_%H-%M-%S).mp4"
 
+# TODO: Re-test the recording pipeline with FFmpeg 9.1 and the R620
+# driver, including H.264 encoder selection, graceful finalization,
+# clipboard thumbnails and Resolve audio conversion. Compare the
+# existing wf-recorder workflow to the GPU Screen Recorder TODO in
+# hyprland.nix before replacing it.
 # Safely resolve the audio source
 DEFAULT_SINK=$(pactl get-default-sink || true)
 if [[ -n ${DEFAULT_SINK} ]]; then

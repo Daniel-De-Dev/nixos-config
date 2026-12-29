@@ -1,3 +1,7 @@
+-- TODO: Compare Neovim 0.13 native LSP foldtext() and foldingRange with
+-- the existing Tree-sitter folds; retain syntax-based fallback for servers
+-- without folding support. Benchmark updated parsers and injected-language
+-- performance in Astro, Svelte and Typst; verify highlights and indentation.
 local supported_filetypes = {
   lua = true,
   nix = true,

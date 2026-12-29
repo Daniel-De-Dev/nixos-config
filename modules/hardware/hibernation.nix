@@ -7,6 +7,11 @@ _: {
       cfg = config.my.hardware.hibernation;
       overrideEnabled = cfg.enable && cfg.lockdownOverride.enable;
       overrideActive = cfg.lockdownOverride.active;
+      # TODO: Track upstream authenticated hibernation/resume under lockdown.
+      # The Linux 7.4 patch is an opt-in exception, not authenticated resume;
+      # encrypted swap alone is not image authentication. Replace the patch
+      # and boot opt-in only after testing upstream support, Secure Boot,
+      # lockdown, swap offset and resume on both hosts.
       overridePatch = ./patches/hibernate-lockdown-opt-in.patch;
       overrideFlag = "hibernate=allow_locked_down";
       lockdownRequested = lib.any (lib.hasPrefix "lockdown=") config.boot.kernelParams;

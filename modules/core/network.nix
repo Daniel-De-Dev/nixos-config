@@ -54,6 +54,11 @@ _: {
       };
 
       # Kernel Network Tuning & Security Hardening
+      # TODO: Benchmark Linux 7.4 networking improvements against these
+      # custom BBR/CAKE, TCP buffer, backlog, and MTU tunables on LAN, Wi-Fi,
+      # VPN and Quest hotspot. Compare defaults one at a time and remove only
+      # demonstrably redundant tweaks; BBRv3 is not assumed to be mainline.
+      # Retain strict firewall/DNS/rpfilter/kill-switch controls.
       boot.kernelModules = [ "tcp_bbr" ];
 
       boot.kernel.sysctl = {

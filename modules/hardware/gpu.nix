@@ -56,13 +56,23 @@ _: {
             nvidiaPersistenced = cfg.multiGpu;
           };
 
+          # TODO: On the R620 driver (620.85.02) and Mesa 26.3.3, test removing
+          # GBM_BACKEND and __GLX_VENDOR_LIBRARY_NAME individually. Verify native
+          # Wayland, XWayland/Steam, Vulkan, libva and recording; retain any variable
+          # that still fixes a real regression.
           environment.sessionVariables = {
             LIBVA_DRIVER_NAME = "nvidia";
             GBM_BACKEND = "nvidia-drm";
             __GLX_VENDOR_LIBRARY_NAME = "nvidia";
           };
 
-          # TODO: Figure out which one of these fixes "suspend-then-hibernate"
+          # TODO: Re-evaluate the suspend-then-hibernate workarounds
+          # with R620 and the existing kernelSuspendNotifier. Inspect
+          # generated nvidia-suspend/resume units and NixOS-managed
+          # PreserveVideoMemoryAllocations; test removing duplicate
+          # parameters and manual units individually, preserving adequate
+          # VRAM backing storage. Test suspend, hibernate and their
+          # combination with displays/audio/recording before committing.
           boot.kernelParams = [
             "nvidia.NVreg_PreserveVideoMemoryAllocations=1"
             "nvidia.NVreg_TemporaryFilePath=/var/tmp"
@@ -78,7 +88,6 @@ _: {
             wantedBy = [ "systemd-suspend-then-hibernate.service" ];
           };
 
-          # TODO: End
         })
       ];
     };

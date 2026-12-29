@@ -1,3 +1,7 @@
+-- TODO: Compare Neovim 0.13 native LSP completion/preselect and
+-- commitCharacters to Blink's current sources, snippets, auto-imports,
+-- documentation and keymaps. Only replace Blink if native completion
+-- meets the workflow and the LSP capability setup can be simplified.
 require('blink.cmp').setup({
   completion = {
     keyword = {

@@ -26,8 +26,17 @@
 
         environment.systemPackages = [ desktop.applications.browser ];
 
-        # TODO: look into programs.chromium option
+        # TODO: Migrate to the new native programs.brave module at this
+        # nixpkgs pin (enable, package, extensions, policies). Preserve
+        # the desktop wrapper/extension force-install and exact managed
+        # privacy/UI policy; avoid duplicate policy files and packages.
+        # Verify brave://policy, force-installed extensions, PDF dark mode,
+        # default browser and preview before removing environment.etc.
 
+        # TODO: Review Brave 1.101 privacy changes (automatic Meta photo
+        # tracking-ID removal, expanded alias support if useful) and validate
+        # managed Shields/privacy settings and extensions. Check browser alias
+        # functionality against existing Proton Pass workflow before adding it.
         # TODO: Move file to be under ./brave/?
 
         environment.etc."brave/policies/managed/default.json".text = builtins.toJSON {

@@ -1,7 +1,6 @@
 # Purpose: Configures Fish shell. Sets default interactive environment.
 # Scope: User-space shell configuration.
 # TODO: Fix tty error on launch
-# TODO: starship times out "Executing command "/etc/profiles/per-user/zeus/bin/git" timed out."
 _: {
   flake.nixosModules.programs-fish =
     {
@@ -18,6 +17,9 @@ _: {
 
       confDir = ./conf.d;
 
+      # TODO: Validate nix-direnv 4.0 on both hosts: environment reloads,
+      # logging, GC roots and cleanup after leaving/removing a dev shell. Re-run
+      # previous failed direnv-allow/flake-fetch cases before adding workarounds.
       rawFishFiles = builtins.filter (
         name: lib.hasSuffix ".fish" name && name != "30-abbr.fish"
       ) (builtins.attrNames (builtins.readDir confDir));
@@ -30,6 +32,11 @@ _: {
 
       processedAbbr = pkgs.replaceVars ./conf.d/30-abbr.fish { inherit machine; };
 
+      # TODO: Re-test Fish 4.10 completions on entering/leaving direnv/Nix
+      # shells (fish_complete_path fix). Audit unnecessary path list handling
+      # now that variables ending in _DIRS are treated as path variables.
+      # Evaluate existing programs.fish.shellFunctions for simple functions
+      # versus the shared wrapper; preserve standalone shell/preview behavior.
       compiledInit = pkgs.writeText "fish-init.fish" ''
         set -p fish_function_path ${pkgs.fishPlugins.fzf-fish}/share/fish/vendor_functions.d
         source ${pkgs.fishPlugins.fzf-fish}/share/fish/vendor_conf.d/fzf.fish

@@ -19,6 +19,10 @@ let
                 "--force-dark-mode"
                 "--enable-features=WebUIDarkMode"
                 "--load-extension=${../../modules/programs/brave/pdf-dark}"
+                # TODO: Test if --ozone-platform-hint=auto is redundant with
+                # modern Chromium/Brave native Wayland defaults. Recheck
+                # --enable-wayland-ime and the dead-key fix one flag at a time;
+                # preserve input, native Wayland, PDF extension and dark mode.
                 "--ozone-platform-hint=auto"
                 "--enable-wayland-ime"
               ];

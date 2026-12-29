@@ -49,6 +49,11 @@ let
     };
   };
 
+  # TODO: Review mini.nvim 0.19, lazydev 1.11 and refreshed Tree-sitter/
+  # fzf-lua/Typst Preview plugins for regressions and useful settings.
+  # Retain Nix-managed plugin resolution and unchanged Oil, Gitsigns,
+  # Harpoon, Blink, Fidget and statusline unless a tested replacement
+  # provides equivalent functionality; evaluate related TODOs per plugin.
   myPlugins = with pkgs.vimPlugins; [
     gitsigns-nvim
     darkvoid-nvim

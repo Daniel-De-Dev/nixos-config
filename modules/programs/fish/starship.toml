@@ -28,6 +28,10 @@ symbol = ""
 style = "bg:#394260 fg:#769ff0"
 format = "[](fg:#394260)[ $symbol $branch ]($style)[ ](fg:#394260)"
 
+# TODO: Revisit Git command timeouts in Starship 1.28.1 (previously
+# the wrapped Git binary timed out). Measure starship timings and Git
+# status in ordinary/large repos and mounted drives, then tune expensive
+# modules or timeouts only if the updated release still needs it.
 [git_status]
 style = "bg:#394260 fg:#e3e5e5"
 format = "[](fg:#394260)[ $all_status$ahead_behind ]($style)[ ](fg:#394260)"

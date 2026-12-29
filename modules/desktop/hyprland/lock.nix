@@ -132,10 +132,16 @@
           enable = true;
           package = lockScreen;
         };
-        # TODO: Verify password and native fingerprint unlock independently.
+        # TODO: Verify password and native fingerprint unlock independently
+        # with Hyprlock 0.9.7's PAM/D-Bus fixes and box-02's updated Broadcom
+        # driver, including after resume. Keep a working password fallback.
         # Distinguish expected cancellation of competing PAM conversations from
         # genuine authentication failures; retain the intended lock guarantees.
         # Prevent a second fingerprint client in PAM competing with native auth.
+        #
+        # TODO: specifically look into why hyprlock doesn't suggest fingerprint
+        # login occasionally for no reason and after hibernation it doesn't work
+        # even when it's displayed as an option
         security.pam.services.hyprlock.fprintAuth = lib.mkForce false;
         services.hypridle = {
           enable = true;

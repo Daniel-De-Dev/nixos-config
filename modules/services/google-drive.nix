@@ -29,13 +29,16 @@ _: {
         };
       };
 
-      # TODO: Other than the path name there is nothing else suggesting this is
-      # google drive spesific, so could just be renamed to genereic rclone or
-      # remote disk module
+      # TODO: Generalize this Google Drive-specific module into an rclone
+      # remote filesystem module. Parameterize remote, mount point and service
+      # identity/cache policy; preserve existing host options via migration or
+      # aliases and test the current Drive remote before expanding backends.
 
-      # TODO: Make the config file encrypted or password protected
-      # There was an password option in config maybe use that and share the file
-      # via sops?
+      # TODO: Encrypt rclone.conf and retrieve its password from a secure
+      # per-user credential source (e.g. sops-managed runtime secret and
+      # --password-command, if supported). Test unattended login/remount
+      # and token refresh; never store credentials or command output in the
+      # Nix store, repository, shell history or journal.
 
       config = lib.mkIf cfg.enable {
         environment.systemPackages = [ pkgs.rclone ];
@@ -48,9 +51,10 @@ _: {
         systemd.user.services.google-drive-mount = {
           description = "Mount Google Drive via rclone";
           wantedBy = [ "default.target" ];
-          # TODO: Handle login before DNS/network readiness. The initial mount
-          # still fails DNS resolution despite network-online.target; the timed
-          # retry recovers. Verify offline login/reconnection without blocking login.
+          # TODO: Re-test rclone 1.76.1 mount failure cleanup and VFS cache
+          # handling across offline login, delayed DNS, reconnect and unmount.
+          # The user network-online target did not guarantee DNS readiness;
+          # validate that login never blocks and cached writes are preserved.
           wants = [ "network-online.target" ];
           after = [ "network-online.target" ];
           path = [ "/run/wrappers" ];
@@ -74,6 +78,10 @@ _: {
             '';
             ExecStop = "-/run/wrappers/bin/fusermount3 -u -q -z ${cfg.mountPoint}";
             Restart = "on-failure";
+            # TODO: Compare native systemd RestartSteps/RestartMaxDelaySec
+            # exponential backoff with constant retries, and rclone mount readiness/
+            # Type=notify if supported. Verify eventual recovery, mount state,
+            # stale mount cleanup and bounded retry/load while offline.
             RestartSec = "10s";
           };
         };

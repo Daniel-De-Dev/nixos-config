@@ -3,6 +3,10 @@ local opt = vim.opt
 -- General
 opt.mouse = '' -- Disable mouse support
 
+-- TODO: Test Neovim 0.13 remote UI via :connect ssh://user@host and
+-- persistent detached sessions on a VPS. Verify SSH trust and clipboard
+-- behavior with this SSH_TTY guard; preserve the remote API protections
+-- and avoid silently enabling remote clipboard access.
 opt.clipboard = vim.env.SSH_TTY and '' or 'unnamedplus'
 
 opt.exrc = true

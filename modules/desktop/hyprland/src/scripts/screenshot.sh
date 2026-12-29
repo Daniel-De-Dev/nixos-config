@@ -8,6 +8,10 @@ mkdir -p "${DIR}"
 MODE="${1:-screen}"
 
 OUT_FILE="${DIR}/${FILE}"
+# TODO: Test December grimblast's frozen-area cursor capture (requires
+# supporting hyprpicker) and stdout PNG streaming; simplify the clipboard
+# path only if it preserves file-backed history, MIME types, saved paths
+# and the notification/editor workflow. Validate all three capture modes.
 grimblast --freeze save "${MODE}" "${OUT_FILE}"
 
 if [[ -f ${OUT_FILE} ]]; then

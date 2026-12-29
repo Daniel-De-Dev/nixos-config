@@ -10,6 +10,10 @@
     let
       oledDescription = "GIGA-BYTE TECHNOLOGY CO. LTD. GO27Q24A 0x01010101";
 
+      # TODO: Test stock OrcaSlicer 2.5.3 on R620/Wayland without the
+      # GBM_BACKEND=dri and LC_ALL=C.UTF-8 overrides (one at a time).
+      # Verify model rendering, slicing, locale/G-code and printer workflow;
+      # remove this wrapper only if both workarounds are obsolete.
       orca-slicer-pkg = pkgs.symlinkJoin {
         name = "orca-slicer-wrapped";
         paths = [ pkgs.orca-slicer ];
@@ -25,7 +29,7 @@
 
       imports = [
         self.nixosModules.box-01Hardware
-        inputs.spicetify-nix.nixosModules.default # TODO: Integrate this more properly, move to programs maybe?
+        inputs.spicetify-nix.nixosModules.default
       ];
 
       # TODO: Better bundle and create spesific profiles to easily enable
@@ -173,6 +177,10 @@
         "spotify"
       ];
 
+      # TODO: Re-test Steam/SteamVR and ALVR after 7.4, R620 and Mesa
+      # updates. Check vrwebhelper and libcef before evaluating removal of
+      # at-spi2-core/NSS runtime libraries; bootstrap/ALVR version alone does
+      # not establish that the compatibility dependencies are obsolete.
       programs.steam = {
         enable = true;
         remotePlay.openFirewall = true;
@@ -184,6 +192,10 @@
         ];
       };
 
+      # TODO: Consolidate identical Spicetify settings/imports from box-01
+      # and box-02 into one shared programs-spicetify module. Test the updated
+      # spicetify-nix pins (including hidePodcasts), enabled apps, snippets,
+      # Catppuccin theme and Spotify launch on both hosts before extracting.
       programs.spicetify =
         let
           spicePkgs =

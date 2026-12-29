@@ -12,6 +12,11 @@ _: {
       cfg = config.my.services.vpn;
       profiles = config.my.host.network.vpnProfiles;
 
+      # TODO: Re-test OpenConnect SSO with 9.21 and an unmodified
+      # networkmanager-openconnect package in an isolated test. Its plugin
+      # version 1.2.10 is unchanged; keep GIO_EXTRA_MODULES and WebKit workaround
+      # unless browser, certificate validation, sign-in and reconnect all work.
+
       # The embedded SSO browser needs GIO's separately packaged TLS backend.
       openconnectPlugin = pkgs.networkmanager-openconnect.overrideAttrs (old: {
         nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.makeWrapper ];
@@ -40,9 +45,12 @@ _: {
           message = "VPN profile IDs must use letters, digits, dots, underscores or hyphens.";
         }) profiles;
 
-        # TODO: Investigate repeated nm-applet GTK_IS_WIDGET scale-factor
-        # assertions during the session; verify tray and VPN interactions.
-        # Revisit a native AGS network widget when migrating the desktop shell.
+        # TODO: Investigate nm-applet GTK_IS_WIDGET scale-factor warnings
+        # after AGS v3/GTK4 migration. Evaluate a native Astal network/tray
+        # widget instead of nm-applet; test Wi-Fi, wired network, VPN state,
+        # connecting/disconnecting, SSO authentication dialogue
+        # and secrets. Retain the NetworkManager plugin/dialog and applet
+        # if native AGS cannot replicate the required authentication UX.
         programs.nm-applet.enable = true;
 
         systemd.user.services.nm-applet = {
@@ -59,6 +67,10 @@ _: {
             pkgs.networkmanager-openvpn
           ];
 
+          # TODO: Inspect the actual negotiated tunnel MTU with OpenConnect 9.21
+          # (ip link) and test connectivity, VPN DNS and reconnect. Remove the
+          # pre-up MTU dispatcher only if negotiated MTU matches each managed
+          # profile consistently without it; do not loosen routing/firewall policy.
           # OpenConnect requests an MTU. Enforce the actual tunnel MTU as well.
           dispatcherScripts = lib.mapAttrsToList (name: profile: {
             type = "pre-up";

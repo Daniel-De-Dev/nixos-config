@@ -36,13 +36,11 @@
         nixpkgs.follows = "nixpkgs";
       };
     };
-    # TODO: mkae the change of brightness and volume status display updates actually show some kind of notifiaction (like a bar or something)
 
     # TODO: add gh actions based of flake-base template
     # TODO: look into switching to structure similar to rust. {module}.nix ./{module}/ rather than {module}/default.nix
     # TODO: Review the general project structure and if things might need reorganizing
     # TODO: refine the documentation for the project (per file and docs/)
-    # TODO: Replace the hibernation lockdown exception with authenticated resume when upstream supports it.
 
     privacy = {
       url = "git+ssh://git@github.com/Daniel-De-Dev/nixos-privacy.git?ref=main";

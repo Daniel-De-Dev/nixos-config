@@ -11,8 +11,20 @@
       # TODO: Investigate intermittent GTK4/GDK frame timing warnings
       # and Mesa vDRM backend probing failures. No observed UI regressions.
 
-      # TODO: Monitor AGS v3 / GTK4 memory consumption during prolonged
-      # usage and repeated menu activation; investigate sustained growth.
+      # TODO: Profile AGS v3/GTK4 startup time, steady-state memory and
+      # CPU use, prolonged sessions and repeated menu activation; use the
+      # existing source-mode and checks to compare changes and investigate
+      # sustained growth before adding libraries or extra polling.
+      #
+      # TODO: Build the remaining top-bar/tray/status controls (time,
+      # calendar, battery, Wi-Fi, Bluetooth, audio and brightness), using
+      # native Astal/GI event-driven tray/audio/power APIs when they replace
+      # polling or external commands cleanly. Support device/profile
+      # selection and retain existing shell actions, styling and tests.
+      # Coordinate NetworkManager/VPN UI with the TODO in services/vpn.nix.
+      #
+      # TODO: Show an AGS volume/brightness OSD when hotkeys change
+      # the value; use the same event-driven device state and theme.
       system = pkgs.stdenv.hostPlatform.system;
       astal = inputs.astal.packages.${system};
       ags =

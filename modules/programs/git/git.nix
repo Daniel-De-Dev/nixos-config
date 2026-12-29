@@ -15,7 +15,18 @@ _: {
       opSigningKey = config.my.operator.signingKey;
       opUsername = config.my.operator.username;
 
-      # Using a version patched to work respect `GIT_CONFIG_GLOBAL`
+      # TODO: Test stock Delta 0.25.0 against this fork (0.19.2). Supply a
+      # temporary GIT_CONFIG_GLOBAL with distinctive Delta settings and compare
+      # --show-config and real Git pager/diffFilter output in and outside a repo.
+      # Upstream support is not yet proven for this exact build:
+      # https://github.com/dandavison/delta/issues/1113
+      # If it works, remove this override and use pkgs.delta; otherwise test
+      # an explicit --config path before keeping or rebasing the fork.
+      #
+      # TODO: Evaluate Delta's native TUI (delta rgi / interactive workflows),
+      # config precedence and line-ending rendering; see the 0.25 release:
+      # https://github.com/dandavison/delta/releases/tag/0.25.0
+      # Keep Difftastic for structural diffs if it serves a distinct purpose.
       myDelta = pkgs.delta.overrideAttrs (
         finalAttrs: _prevAttrs: {
           version = "0.19.2";

@@ -21,6 +21,12 @@ _: {
       boot.kernelModules = [ ];
       boot.extraModulePackages = [ ];
 
+      # TODO: Evaluate Linux 7.4 Btrfs reflink/locking/Zstd improvements and
+      # btrfs-progs 7.3 on both hosts. Inspect /nix and /home compression with
+      # findmnt/compsize, benchmark disk usage and performance before enabling
+      # compression. Preserve the dedicated non-CoW uncompressed swapfile,
+      # stable resume offset and hibernation tests; mount options may be shared
+      # across Btrfs subvolumes.
       fileSystems."/" = {
         device = "/dev/mapper/cryptroot";
         fsType = "btrfs";
@@ -31,6 +37,12 @@ _: {
         cryptdata UUID=10f0b4ec-1454-486f-99fb-caec0c207d48 /root/.luks/hdd.key luks,nofail,headless=yes
       '';
 
+      # TODO: Evaluate Linux 7.4 EXT4 buffered_iomap on /mnt/data
+      # (opt-in; keep nofail). Benchmark with disposable regular files,
+      # not block devices; compare large writes/reads to current mount options.
+      # Verify workload features
+      # (fscrypt/fsverity, inline data, online defrag and data=journal limitations),
+      # fallback and filesystem health before adding the mount option.
       fileSystems."/mnt/data" = {
         device = "/dev/mapper/cryptdata";
         fsType = "ext4";

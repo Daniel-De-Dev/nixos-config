@@ -27,6 +27,9 @@ vim.api.nvim_create_autocmd('LspAttach', {
     local client = vim.lsp.get_client_by_id(args.data.client_id)
     if not client then return end
 
+    -- TODO: Migrate the deprecated vim.keymap.set/del option buffer to buf
+    -- in this and other Neovim Lua mappings (including Typst preview).
+    -- Check :checkhealth and LSP attach/detach behavior after the migration.
     local map = function(mode, lhs, rhs, desc)
       vim.keymap.set(mode, lhs, rhs, { buffer = bufnr, desc = desc })
     end
