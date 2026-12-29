@@ -7,15 +7,10 @@
       ...
     }:
     let
-      # Explicit fixture providers include Brave and Posy cursors.
+      # Explicit fixture providers include the unfree Posy cursors.
       fixturePkgs = import inputs.nixpkgs {
         inherit (pkgs.stdenv.hostPlatform) system;
-        config.allowUnfreePredicate =
-          pkg:
-          lib.elem (lib.getName pkg) [
-            "brave"
-            "posy-cursors"
-          ];
+        config.allowUnfreePredicate = pkg: lib.getName pkg == "posy-cursors";
       };
       cases = import ../../tests/component-dependencies.nix {
         inherit lib inputs;

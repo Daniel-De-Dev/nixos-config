@@ -2,7 +2,6 @@
 {
   lib,
   pkgs,
-  wrapper-manager,
   theme ?
     (lib.evalModules {
       specialArgs = { inherit pkgs; };
@@ -10,7 +9,7 @@
     }).config.my.theme,
   # The selected terminal is required; the other application roles are optional.
   terminal ? import ../ghostty/desktop.nix { inherit pkgs theme; },
-  browser ? import ../brave/desktop.nix { inherit pkgs wrapper-manager theme; },
+  browser ? import ../brave/desktop.nix { inherit pkgs theme; },
   # TODO: Configure Yazi through pkgs.yazi.override (settings, plugins,
   # flavors and initLua). Preserve the common launch path and use xdg-open
   # for files so the selected MIME defaults, not a hardcoded browser, apply.
@@ -111,6 +110,17 @@ let
     ];
     text = builtins.readFile ../../modules/desktop/hyprland/src/scripts/screenshot.sh;
   };
+  commonPackages = [
+    cursor.package
+    pkgs.adwaita-icon-theme
+    pkgs.bemenu
+    pkgs.awww
+    pkgs.wtype
+    pkgs.wl-clipboard
+    pkgs.xdg-terminal-exec
+    clipboard
+  ]
+  ++ lib.optional (fileManager != null) fileManagerDesktop;
   validDesktopId = id: builtins.isString id && lib.hasSuffix ".desktop" id;
 in
 assert lib.assertMsg
@@ -146,7 +156,9 @@ assert lib.assertMsg
     ;
   terminalDesktop = terminal.desktopId;
   fishInit = terminal.fishInit or "";
-  etc = if browser == null then { } else browser.etc or { };
+  # The selected Brave provider owns native installation and policies.
+  # Null or a plain browser contributes no Brave-specific configuration.
+  braveConfig = if browser == null then null else browser.braveConfig or null;
   mimeDefaults =
     lib.optionalAttrs (fileManager != null) {
       "inode/directory" = "${fileManagerId}.desktop";
@@ -154,6 +166,9 @@ assert lib.assertMsg
     }
     // lib.optionalAttrs (browser != null) (
       lib.genAttrs [
+        "text/html"
+        "x-scheme-handler/http"
+        "x-scheme-handler/https"
         "application/pdf"
         "image/jpeg"
         "image/png"
@@ -167,19 +182,15 @@ assert lib.assertMsg
     (lib.getName cursor.package)
   ]
   ++ lib.optionals (browser != null) (browser.unfree or [ ]);
-  packages =
-    lib.attrValues applications
-    ++ [
-      cursor.package
-      pkgs.adwaita-icon-theme
-      pkgs.bemenu
-      pkgs.awww
-      pkgs.wtype
-      pkgs.wl-clipboard
-      pkgs.xdg-terminal-exec
-      clipboard
-    ]
-    ++ lib.optional (fileManager != null) fileManagerDesktop;
+  packages = lib.attrValues applications ++ commonPackages;
+  installedPackages =
+    lib.attrValues (
+      if browser != null && (browser.braveConfig or null) != null then
+        removeAttrs applications [ "browser" ]
+      else
+        applications
+    )
+    ++ commonPackages;
   environment = {
     GTK_THEME = "Adwaita:dark";
     GTK_IM_MODULE = "simple";

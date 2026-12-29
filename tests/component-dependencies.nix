@@ -9,14 +9,7 @@
 }:
 let
   compose =
-    extra:
-    import ../packages/hyprland/desktop.nix (
-      {
-        inherit lib pkgs;
-        inherit (inputs) wrapper-manager;
-      }
-      // extra
-    );
+    extra: import ../packages/hyprland/desktop.nix ({ inherit lib pkgs; } // extra);
   defaults = compose { };
   # Explicit fixtures keep the tests useful even if the actual defaults change.
   theme =
@@ -26,10 +19,7 @@ let
     }).config.my.theme;
   baseline = compose {
     terminal = import ../packages/ghostty/desktop.nix { inherit pkgs theme; };
-    browser = import ../packages/brave/desktop.nix {
-      inherit pkgs theme;
-      inherit (inputs) wrapper-manager;
-    };
+    browser = import ../packages/brave/desktop.nix { inherit pkgs theme; };
     fileManager = pkgs.yazi;
     emojiPicker = pkgs.bemoji;
     calculator = pkgs.qalculate-qt;
@@ -76,6 +66,57 @@ let
       ]
       ++ extra;
     }).config;
+  installBrowser =
+    desktop: extra:
+    headless (
+      [
+        (
+          { config, ... }:
+          lib.mkMerge [
+            (import ../packages/brave/nixos.nix {
+              inherit lib config;
+              provider = desktop.braveConfig;
+            })
+            { environment.systemPackages = desktop.installedPackages; }
+          ]
+        )
+      ]
+      ++ extra
+    );
+  baselineBrowser = installBrowser baseline [ ];
+  removedBrowser = installBrowser removed [ ];
+  swappedBrowser = installBrowser swapped [ ];
+  disabledBrowser = installBrowser baseline [
+    { programs.brave.enable = lib.mkForce false; }
+  ];
+  packageCount =
+    cfg: pkg:
+    lib.count (p: lib.getName p == lib.getName pkg) cfg.environment.systemPackages;
+  bravePolicyFile = name: "brave/policies/managed/${name}.json";
+  hasNoBrave =
+    cfg:
+    !cfg.programs.brave.enable
+    && !(builtins.hasAttr (bravePolicyFile "default") cfg.environment.etc)
+    && !(builtins.hasAttr (bravePolicyFile "extra") cfg.environment.etc);
+  nativeBrowserMatches =
+    cfg: desktop:
+    let
+      expected = desktop.braveConfig;
+    in
+    expected == null
+    || (
+      cfg.programs.brave.enable
+      && toString cfg.programs.brave.package == toString expected.package
+      && cfg.programs.brave.extensions == expected.extensions
+      && cfg.programs.brave.policies == expected.policies
+      &&
+        builtins.fromJSON cfg.environment.etc.${bravePolicyFile "default"}.text == {
+          ExtensionInstallForcelist = expected.extensions;
+        }
+      &&
+        builtins.fromJSON cfg.environment.etc.${bravePolicyFile "extra"}.text
+        == expected.policies
+    );
   minimal = headless [ ];
   editor = headless [
     modules.programs-nvim
@@ -147,7 +188,10 @@ in
       expr =
         preview.desktop.terminalDesktop == defaults.terminalDesktop
         && preview.desktop.fishInit == defaults.fishInit
-        && lib.attrNames preview.desktop.commands == lib.attrNames defaults.commands;
+        && lib.attrNames preview.desktop.commands == lib.attrNames defaults.commands
+        && lib.all (
+          name: has "${name}=${defaults.mimeDefaults.${name}};" preview.mimeAppsText
+        ) (lib.attrNames defaults.mimeDefaults);
       expected = true;
     };
 
@@ -158,8 +202,11 @@ in
         && has "abbr gkeys" baseline.fishInit
         && baseline.mimeDefaults."inode/directory" == "yazi-ghostty.desktop"
         && baseline.mimeDefaults."application/pdf" == "brave-browser.desktop"
-        && baseline.etc ? "brave/policies/managed/default.json"
-        && lib.elem "brave" baseline.unfree;
+        && baseline.mimeDefaults."text/html" == "brave-browser.desktop"
+        && baseline.mimeDefaults."x-scheme-handler/http" == "brave-browser.desktop"
+        && baseline.mimeDefaults."x-scheme-handler/https" == "brave-browser.desktop"
+        && !(lib.elem "brave" baseline.unfree)
+        && nativeBrowserMatches baselineBrowser baseline;
       expected = true;
     };
 
@@ -172,7 +219,7 @@ in
             "terminal"
           ]
         && removed.fishInit == ""
-        && removed.etc == { }
+        && hasNoBrave removedBrowser
         && removed.mimeDefaults == { }
         && !(removed.environment ? FILEMANAGER)
         && !(removed.environment ? BEMOJI_CUSTOM_LIST)
@@ -190,13 +237,52 @@ in
       expr =
         swapped.terminalDesktop == "foot.desktop"
         && swapped.fishInit == ""
-        && swapped.etc == { }
+        && hasNoBrave swappedBrowser
+        && packageCount swappedBrowser swapped.applications.browser == 1
+        && swapped.mimeDefaults."x-scheme-handler/https" == "firefox.desktop"
         && swapped.mimeDefaults."inode/directory" == "yazi-foot.desktop"
         && swapped.mimeDefaults."application/pdf" == "firefox.desktop"
         && has (lib.getExe pkgs.xdg-terminal-exec) swapped.commands.fileManager
         && has (lib.getExe pkgs.yazi) swapped.commands.fileManager
         && !has "ghostty" swapped.commands.fileManager
         && !(lib.elem "brave" swapped.unfree);
+      expected = true;
+    };
+
+    testNativeBraveOwnsInstallationAndPolicy = {
+      expr =
+        let
+          cfg = baselineBrowser.programs.brave;
+          ids = [
+            "ghmbeldphafepmbegfdlkpapadhbakde"
+            "mgngbgbhliflggkamjnpdmegbkidiapm"
+            "nkbihfbeogaeaoehlefnkodbefgpgknn"
+          ];
+        in
+        nativeBrowserMatches baselineBrowser baseline
+        && packageCount baselineBrowser cfg.package == 1
+        && lib.elem cfg.package baseline.packages
+        && !(lib.elem cfg.package baseline.installedPackages)
+        &&
+          cfg.extensions
+          == map (id: "${id};https://clients2.google.com/service/update2/crx") ids
+        && !(cfg.policies ? ExtensionInstallForcelist)
+        && cfg.policies.ExtensionSettings.${lib.head ids}.toolbar_pin == "force_pinned"
+        && cfg.policies.BrowserThemeColor == theme.colors.background
+        && cfg.policies.BlockThirdPartyCookies
+        && cfg.policies.SafeBrowsingProtectionLevel == 1
+        && !cfg.policies.BraveP3AEnabled
+        && !cfg.policies.BraveStatsPingEnabled
+        && !cfg.policies.BraveWebDiscoveryEnabled;
+      expected = true;
+    };
+
+    testSelectedNativeBrowserCannotBeDisabled = {
+      expr = lib.any (
+        entry:
+        has "The selected Brave desktop provider requires" entry.message
+        && !entry.assertion
+      ) disabledBrowser.assertions;
       expected = true;
     };
 
@@ -235,6 +321,7 @@ in
     testDisabledDesktopEvenWhenImported = {
       expr =
         !disabledDesktop.programs.hyprland.enable
+        && hasNoBrave disabledDesktop
         && !disabledDesktop.services.hypridle.enable
         && disabledDesktop.my.desktop.hyprland.extraBindings == [ ]
         && !has "gssh" disabledDesktop.programs.fish.interactiveShellInit
@@ -286,9 +373,7 @@ in
         && cfg.programs.hyprlock.enable
         && cfg.services.hypridle.enable
         && cfg.programs.nm-applet.enable
-        && lib.all (
-          name: cfg.environment.etc.${name}.text == profile.etc.${name}.text
-        ) (lib.attrNames profile.etc)
+        && nativeBrowserMatches cfg profile
       ) hosts;
       expected = true;
     };

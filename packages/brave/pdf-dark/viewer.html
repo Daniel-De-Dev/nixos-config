@@ -4,6 +4,11 @@
     <meta charset="utf-8">
 
     <style>
+      body {
+        margin: 0;
+        background: @background@;
+      }
+
       #pdf {
         position: absolute;
         inset: 0;
@@ -20,24 +25,30 @@
 
       #mode-toggle {
         position: fixed;
-        right: 2rem;
-        bottom: 1rem;
+        right: @spacingLg@px;
+        bottom: @spacingLg@px;
         z-index: 10;
 
-        padding: 0.5rem 1rem;
+        padding: @spacingSm@px @spacingLg@px;
 
-        color: white;
-        background: #202020;
+        color: @text@;
+        background: @surface@;
 
-        border: 1px solid #404040;
-        border-radius: 6px;
+        border: 1px solid @borderStrong@;
+        border-radius: 0;
 
-        font: inherit;
+        font-family: @fontFamily@, sans-serif;
+        font-size: @fontSize@px;
         cursor: pointer;
       }
 
       #mode-toggle:hover {
-        background: #303030;
+        background: @surfaceHover@;
+      }
+
+      #mode-toggle:focus-visible {
+        outline: 2px solid @focus@;
+        outline-offset: 2px;
       }
     </style>
   </head>
@@ -48,7 +59,8 @@
     <button
       id="mode-toggle"
       type="button"
-      aria-pressed="true"
+      aria-label="Toggle PDF dark mode"
+      aria-pressed="false"
     >
       Dark
     </button>

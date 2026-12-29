@@ -9,10 +9,7 @@
       ...
     }:
     let
-      defaults = import ../../../packages/hyprland/desktop.nix {
-        inherit lib pkgs;
-        inherit (inputs) wrapper-manager;
-      };
+      defaults = import ../../../packages/hyprland/desktop.nix { inherit lib pkgs; };
       desktopPkgs = import inputs.nixpkgs {
         inherit (pkgs.stdenv.hostPlatform) system;
         config.allowUnfreePredicate =
@@ -61,8 +58,12 @@
       colors = config.my.theme.colors;
       desktop = import ../../../packages/hyprland/desktop.nix {
         inherit lib pkgs;
-        inherit (inputs) wrapper-manager;
         theme = config.my.theme;
+      };
+
+      nativeBrave = import ../../../packages/brave/nixos.nix {
+        inherit lib config;
+        provider = desktop.braveConfig;
       };
 
       recordingCodec =
@@ -210,6 +211,8 @@
       };
 
       config = lib.mkIf cfg.enable {
+        programs.brave = nativeBrave.programs.brave;
+
         # TODO: Verify Hyprland 0.57 realtime scheduling via RTKit with the
         # new NixOS module (no CAP_SYS_NICE wrapper). Check the running session
         # and nested preview; keep audio RTKit and avoid reintroducing privilege.
@@ -243,7 +246,8 @@
                 lib.head config.xdg.terminal-exec.settings.default == desktop.terminalDesktop;
             message = "The Hyprland profile requires xdg-terminal-exec with the selected terminal desktop ID first in settings.default.";
           }
-        ];
+        ]
+        ++ nativeBrave.assertions;
 
         # Only the selected terminal contributes to interactive Fish.
         programs.fish.interactiveShellInit = lib.mkIf config.programs.fish.enable desktop.fishInit;
@@ -252,7 +256,7 @@
 
         my.allowedUnfree = desktop.unfree ++ [ "davinci-resolve" ];
         environment.systemPackages =
-          desktop.packages
+          desktop.installedPackages
           ++ (with pkgs; [
             hyprpolkitagent
             brightnessctl
@@ -357,7 +361,6 @@
         ];
 
         xdg.mime.defaultApplications = desktop.mimeDefaults;
-        environment.etc = desktop.etc;
 
         # TODO: Use programs.gpu-screen-recorder.gtk.enable = true (new NixOS
         # option) rather than separately installing gpu-screen-recorder-gtk.

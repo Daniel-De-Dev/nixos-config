@@ -13,14 +13,7 @@
 let
   # TODO: Set up wallpaper with the logic
   # TODO: Make the keyboard layout selectable trough options similarly to super
-  desktop = import ./desktop.nix {
-    inherit
-      lib
-      pkgs
-      wrapper-manager
-      theme
-      ;
-  };
+  desktop = import ./desktop.nix { inherit lib pkgs theme; };
   shell = agsShell.override { inherit theme; };
   integration = (import ../ags-shell/hyprland.nix { inherit lib; }).render {
     command = "${shell}/bin/ags-shell-request";
@@ -65,14 +58,10 @@ let
     mkdir -p "$out/symbols"
     cp ${../../modules/desktop/hyprland/src/real-prog-dvorak} "$out/symbols/real-prog-dvorak"
   '';
-  # TODO: Finish preview parity for application selection and XDG defaults.
-  # Render desktop.mimeDefaults into the preview's own temporary XDG config
-  # (mimeapps.list) alongside xdg-terminals.list; ensure omitted providers do
-  # not inherit stale MIME associations. Decide/document which installed Brave
-  # policies can be reproduced safely in preview (coordinate with the native
-  # Brave module TODO), without modifying host /etc or claiming sandboxing.
-  # Test XDG folder/PDF opening with the default, removed and swapped
-  # terminal/browser/file-manager selections, in addition to keybind launches.
+  mimeAppsText = lib.generators.toINI { } {
+    "Default Applications" = lib.mapAttrs (_: id: "${id};") desktop.mimeDefaults;
+  };
+  mimeApps = pkgs.writeText "hyprland-preview-mimeapps.list" mimeAppsText;
   launcher = pkgs.writeShellApplication {
     name = "hyprland-preview";
     runtimeInputs = desktop.packages ++ [
@@ -89,6 +78,7 @@ let
           "@bash@"
           "@config@"
           "@terminalDesktop@"
+          "@mimeApps@"
           "@unsetOptionalEnvironment@"
         ]
         [
@@ -98,6 +88,7 @@ let
           "${pkgs.bashInteractive}/bin/bash"
           "${config}"
           desktop.terminalDesktop
+          "${mimeApps}"
           (lib.concatMapStringsSep " " (name: "-u ${name}") (
             lib.filter (name: !(builtins.hasAttr name desktop.environment)) [
               "FILEMANAGER"
@@ -134,7 +125,7 @@ let
 in
 wrapped.config.wrappers.hyprland-preview.wrapped.overrideAttrs (old: {
   passthru = (old.passthru or { }) // {
-    inherit config desktop;
+    inherit config desktop mimeAppsText;
   };
   meta = (old.meta or { }) // {
     description = "Test the Hyprland desktop inside a Wayland window on NixOS";

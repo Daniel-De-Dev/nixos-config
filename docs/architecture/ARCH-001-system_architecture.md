@@ -84,8 +84,13 @@ browser ? null,
 
 The terminal record supplies a real XDG terminal desktop ID and a short ID
 for the generated file manager desktop entry. The browser record supplies
-its package and desktop ID; optional `etc` and `unfree` attributes carry
-provider-specific installed policy and allowlist entries.
+its package and desktop ID; optional `unfree` entries contribute to the
+allowlist. A browser provider with a `braveConfig` contribution owns its
+native installation (Brave uses `programs.brave` for the configured
+package, extensions and policies). Hyprland merges that contribution only
+when enabled and excludes that browser from its own installed package list.
+The preview still includes the selected browser package and writes its own
+XDG MIME defaults but uses the host's system-wide managed browser policies.
 
 ### Hardware
 

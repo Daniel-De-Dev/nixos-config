@@ -53,6 +53,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM HUP
 mkdir -p "$preview_dir/home/.config" "$preview_dir/home/.local/share"
 printf '%s\n' '@terminalDesktop@' >"$preview_dir/home/.config/xdg-terminals.list"
+cp '@mimeApps@' "$preview_dir/home/.config/mimeapps.list"
 echo 'Opening Hyprland preview. Close its window or use the preview exit shortcut.'
 systemd-run --user --scope --quiet --collect --expand-environment=no --unit="$preview_scope" \
   env @unsetOptionalEnvironment@ -u DISPLAY -u XAUTHORITY -u HYPRLAND_INSTANCE_SIGNATURE -u HYPRLAND_CMD \
