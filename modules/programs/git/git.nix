@@ -15,36 +15,29 @@ _: {
       opSigningKey = config.my.operator.signingKey;
       opUsername = config.my.operator.username;
 
-      # TODO: Test stock Delta 0.25.0 against this fork (0.19.2). Supply a
-      # temporary GIT_CONFIG_GLOBAL with distinctive Delta settings and compare
-      # --show-config and real Git pager/diffFilter output in and outside a repo.
-      # Upstream support is not yet proven for this exact build:
-      # https://github.com/dandavison/delta/issues/1113
-      # If it works, remove this override and use pkgs.delta; otherwise test
-      # an explicit --config path before keeping or rebasing the fork.
-      #
-      # TODO: Evaluate Delta's native TUI (delta rgi / interactive workflows),
-      # config precedence and line-ending rendering; see the 0.25 release:
-      # https://github.com/dandavison/delta/releases/tag/0.25.0
-      # Keep Difftastic for structural diffs if it serves a distinct purpose.
-      myDelta = pkgs.delta.overrideAttrs (
-        finalAttrs: _prevAttrs: {
-          version = "0.19.2";
-          src = pkgs.fetchFromGitHub {
-            owner = "Daniel-De-Dev";
-            repo = "delta";
-            rev = "2802eb488b96a90f098443f61efbba1bddc8eba5";
-            hash = "sha256-T85KFtYDyt6KfO49KSNb1VTTlnDS0mcgDA4lrCkE5ok=";
-          };
+      myDelta =
+        assert pkgs.lib.assertMsg (pkgs.delta.version == "0.25.0")
+          "Delta has been updated to ${pkgs.delta.version} in Nixpkgs. Re-evaluate whether the custom override is still necessary. (if upstream now respects the git env variables)";
 
-          cargoHash = "sha256-CC2ncgujdcn1CJxU16beCjfQ1HR2+f6D8qYbZULEm7g=";
+        (pkgs.delta.override { libgit2 = pkgs.libgit2_2; }).overrideAttrs (
+          finalAttrs: _prevAttrs: {
+            version = "0.25.0";
 
-          cargoDeps = pkgs.rustPlatform.fetchCargoVendor {
-            inherit (finalAttrs) pname src version;
-            hash = finalAttrs.cargoHash;
-          };
-        }
-      );
+            src = pkgs.fetchFromGitHub {
+              owner = "dandavison";
+              repo = "delta";
+              rev = "239ba4bb15fd586a7a6c240fe5c9f0874b63ecc0";
+              hash = "sha256-FcXnMtkPJbO0XrvRXNYPChEt7GwMxOOE+eeRlxXm3A0=";
+            };
+
+            cargoHash = "sha256-bzAb9cvyPTD3fASsn3iplolsE8s8+TfMfL+q45PwkKE=";
+
+            cargoDeps = pkgs.rustPlatform.fetchCargoVendor {
+              inherit (finalAttrs) pname src version;
+              hash = finalAttrs.cargoHash;
+            };
+          }
+        );
 
       compiledGitConfig = pkgs.replaceVars ./gitconfig {
         userName = opName;
