@@ -18,7 +18,7 @@ local ok, err = pcall(function()
     )
   end
 
-  for _, executable in ipairs({ 'git', 'bat', 'nixd', 'fzf' }) do
+  for _, executable in ipairs({ 'git', 'bat', 'nixd', 'fzf', 'rg' }) do
     assert(
       vim.fn.executable(executable) == 1,
       'missing runtime tool: ' .. executable

@@ -26,12 +26,10 @@ fzf.setup({
     fd_opts = '--color=never --type f --hidden --follow --exclude .git',
   },
 
-  -- TODO: Simplify the negated Git glob with ripgrep 16's -G '.git/*'
-  -- instead of --glob '!.git/*'; ensure it excludes Git metadata while
-  -- honoring ignored files. Retest the updated fzf-lua file/grep/buffer/LSP
-  -- pickers with fzf 0.76 and bat 0.27.
+  -- Exclude .git directories (including nested repos) and worktree/submodule
+  -- .git files while retaining normal ignore rules.
   grep = {
-    rg_opts = '--hidden --glob "!.git/*" --column --line-number --no-heading --color=always --smart-case --max-columns=4096 -e',
+    rg_opts = '--hidden -G .git --column --line-number --no-heading --color=always --smart-case --max-columns=4096 -e',
   },
 
   buffers = {
