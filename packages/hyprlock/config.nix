@@ -10,12 +10,17 @@
   batteryCommand,
 }:
 let
-  # TODO: Enable Hyprlock 0.9.7's general:disable_screencopy = true
-  # since the background is a wallpaper, not a desktop screenshot.
-  # Verify lock/unlock, wallpaper, blur and multiple displays.
-  # This only prevents Hyprlock's own screencopy, not system-wide capture.
-  inherit (theme) colors fonts fontSizes;
+  inherit (theme)
+    colors
+    fonts
+    fontSizes
+    spacing
+    ;
+  inputWidth = 360;
+  cardWidth = inputWidth + 2 * (spacing.xl + spacing.lg);
+  cardHeight = 500;
   color = value: "rgb(${lib.removePrefix "#" value})";
+  markupColor = value: "#${value}";
   label =
     {
       text,
@@ -43,6 +48,7 @@ in
       hide_cursor = true
       ignore_empty_input = true
       immediate_render = true
+      disable_screencopy = true
   }
 
   animations {
@@ -57,8 +63,6 @@ in
       fingerprint:present_message = Scanning fingerprint…
   }
 
-  # Use the wallpaper file directly: application windows are never captured.
-  # Empty monitor selectors cover every connected display.
   background {
       monitor =
       path = ${wallpaper}
@@ -72,7 +76,7 @@ in
 
   shape {
       monitor =
-      size = 440, 500
+      size = ${toString cardWidth}, ${toString cardHeight}
       color = rgba(${lib.removePrefix "#" colors.background}ee)
       border_color = ${color colors.borderStrong}
       border_size = 1
@@ -85,10 +89,10 @@ in
 
   shape {
       monitor =
-      size = 440, 3
+      size = ${toString cardWidth}, 3
       color = ${color colors.accent}
       rounding = 0
-      position = 0, 250
+      position = 0, ${toString (cardHeight / 2)}
       halign = center
       valign = center
       zindex = 1
@@ -96,7 +100,7 @@ in
 
   input-field {
       monitor =
-      size = 360, 52
+      size = ${toString inputWidth}, 52
       position = 0, -48
       halign = center
       valign = center
@@ -106,15 +110,15 @@ in
       font_family = ${fonts.sans}
       outline_thickness = 2
       rounding = 0
-      dots_size = 0.2
-      dots_spacing = 0.3
+      hide_input = true
+      hide_input_base_color = ${color colors.accent}
       fade_on_empty = false
-      placeholder_text = Password
+      placeholder_text = <span foreground="${markupColor colors.textMuted}">Password</span>
       check_color = ${color colors.accent}
       check_text = Checking…
       fail_color = ${color colors.danger}
-      fail_text = Authentication failed ($ATTEMPTS)
-      capslock_color = ${color colors.danger}
+      fail_text = <span foreground="${markupColor colors.dangerText}">Authentication failed ($ATTEMPTS)</span>
+      capslock_color = ${color colors.dangerText}
       zindex = 2
   }
 ''

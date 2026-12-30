@@ -52,6 +52,28 @@ let
       suspendAfter = 120;
     };
   };
+  themed = evaluate {
+    my.theme = {
+      colors = {
+        background = "#112233";
+        surface = "#223344";
+        accent = "#abcdef";
+        textMuted = "#eeeeee";
+        dangerText = "#ff5050";
+      };
+      fonts.sans = "Noto Sans";
+      fontSizes.body = 16;
+      spacing.xl = 28;
+      spacing.lg = 20;
+    };
+    my.desktop.hyprland.lockScreen = {
+      blurSize = 6;
+      blurPasses = 0;
+    };
+  };
+  noPassword = evaluate {
+    security.pam.services.hyprlock.unixAuth = lib.mkForce false;
+  };
   invalid = evaluate { my.desktop.hyprland.idle.suspendAfter = 1; };
   noIdle = evaluate { services.hypridle.enable = lib.mkForce false; };
   noLock = evaluate {
@@ -151,9 +173,38 @@ lib.runTests {
     expr =
       has "path = ${plain.my.desktop.hyprland.lockScreen.wallpaper}" (screen plain)
       && !has "path = screenshot" (screen plain)
+      && has "disable_screencopy = true" (screen plain)
+      && has "blur_size = 8" (screen plain)
+      && has "blur_passes = 3" (screen plain)
       && has "monitor =\n" (screen plain)
       && has "immediate_render = true" (screen plain)
       && has "animations {\n    enabled = false" (screen plain);
+    expected = true;
+  };
+  testPasswordFallbackCannotBeRemoved = {
+    expr = lib.any (
+      entry:
+      !entry.assertion && has "requires PAM password authentication" entry.message
+    ) noPassword.assertions;
+    expected = true;
+  };
+  testThemeOverridesReachLockScreen = {
+    expr = lib.all (part: has part (screen themed)) [
+      "color = rgb(112233)"
+      "inner_color = rgb(223344)"
+      "hide_input = true"
+      "hide_input_base_color = rgb(abcdef)"
+      ''placeholder_text = <span foreground="##eeeeee">Password</span>''
+      ''fail_text = <span foreground="##ff5050">Authentication failed ($ATTEMPTS)</span>''
+      "capslock_color = rgb(ff5050)"
+      "font_family = Noto Sans"
+      "font_size = 16"
+      "size = 456, 500"
+      "size = 456, 3"
+      "blur_size = 6"
+      "blur_passes = 0"
+      "disable_screencopy = true"
+    ];
     expected = true;
   };
 }

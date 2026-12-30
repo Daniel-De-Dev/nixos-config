@@ -7,13 +7,14 @@
         inherit (inputs.nixpkgs.lib) nixosSystem;
         modules = self.nixosModules;
       };
+      theme =
+        (lib.evalModules {
+          specialArgs = { inherit pkgs; };
+          modules = [ ../../themes/module.nix ];
+        }).config.my.theme;
       lockScreen = pkgs.callPackage ../../packages/hyprlock {
         inherit (inputs) wrapper-manager;
-        theme =
-          (lib.evalModules {
-            specialArgs = { inherit pkgs; };
-            modules = [ ../../themes/module.nix ];
-          }).config.my.theme;
+        inherit theme;
         wallpaper = ../desktop/hyprland/src/wallpaper.jpg;
       };
     in
@@ -35,7 +36,7 @@
           test "$(${lib.getExe lockScreen.batteryStatus})" = 'Battery 73% · Charging'
           printf '10\n' > "$HYPRLOCK_POWER_SUPPLY_DIR/BAT0/capacity"
           printf 'Discharging\n' > "$HYPRLOCK_POWER_SUPPLY_DIR/BAT0/status"
-          [[ "$(${lib.getExe lockScreen.batteryStatus})" == '<span '* ]]
+          test "$(${lib.getExe lockScreen.batteryStatus})" = '<span foreground="${theme.colors.dangerText}">Battery 10% · Discharging</span>'
           printf 'Device\n' > "$HYPRLOCK_POWER_SUPPLY_DIR/BAT0/scope"
           test -z "$(${lib.getExe lockScreen.batteryStatus})"
           touch "$out"

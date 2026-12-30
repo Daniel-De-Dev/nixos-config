@@ -15,7 +15,7 @@ let
     name = "hyprlock-battery";
     text = ''
       battery_id=${lib.escapeShellArg (if batteryId == null then "" else batteryId)}
-      low_color=${lib.escapeShellArg theme.colors.danger}
+      low_color=${lib.escapeShellArg theme.colors.dangerText}
     ''
     + builtins.readFile ./battery.sh;
   };
@@ -54,6 +54,8 @@ let
     ];
   };
 in
+assert lib.assertMsg (lib.versionAtLeast pkgs.hyprlock.version "0.9.7")
+  "The wallpaper-only Hyprlock profile requires Hyprlock >= 0.9.7 for general:disable_screencopy.";
 wrapped.config.wrappers.hyprlock.wrapped.overrideAttrs (old: {
   passthru = (old.passthru or { }) // {
     inherit configFile configText batteryStatus;

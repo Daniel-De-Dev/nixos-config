@@ -193,6 +193,12 @@
           }
           {
             assertion =
+              config.security.pam.services.hyprlock.unixAuth
+              && !config.security.pam.services.hyprlock.fprintAuth;
+            message = "Hyprlock requires PAM password authentication as a fallback; fingerprint authentication belongs to Hyprlock's native client, not the PAM fingerprint stack.";
+          }
+          {
+            assertion =
               !cfg.idle.enable
               || cfg.idle.screenOffAfter == null
               || cfg.idle.screenOffAfter > cfg.idle.lockAfter;
