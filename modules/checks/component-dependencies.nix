@@ -103,6 +103,11 @@
           GHOSTTY_BIN_DIR=${fakeGhostty}/bin PATH=${fakeGhostty}/bin ${lib.getExe pkgs.fish} --no-config -c \
             'source ${../../packages/ghostty/fish.fish}; not abbr --query gssh; and not abbr --query gkeys'
 
+          ${lib.getExe pkgs.fish} --no-config --interactive ${../../tests/fish-keybindings.fish} \
+            ${../programs/fish/conf.d/15-keybindings.fish} ${fakeFzf}/bin
+          PATH=${fakeFzf}/bin ${lib.getExe pkgs.fish} --no-config -c \
+            'source ${../programs/fish/conf.d/15-keybindings.fish}; not functions -q fkeys'
+
           touch -d '91 days ago' "$HOME/.ssh/id_ed25519_test.pub"
           PATH=${pkgs.coreutils}/bin ${pkgs.bash}/bin/bash ${monitor} > journal
           grep -F 'SSH key rotation required' journal

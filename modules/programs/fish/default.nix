@@ -43,7 +43,6 @@
       # versus the shared wrapper; preserve standalone shell/preview behavior.
       compiledInit = pkgs.writeText "fish-init.fish" ''
         set -p fish_function_path ${pkgs.fishPlugins.fzf-fish}/share/fish/vendor_functions.d
-        source ${pkgs.fishPlugins.fzf-fish}/share/fish/vendor_conf.d/fzf.fish
 
         # Source the root configuration
         source ${./config.fish}

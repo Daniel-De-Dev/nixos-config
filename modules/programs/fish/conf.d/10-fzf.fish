@@ -1,21 +1,36 @@
-# TODO: Compare fzf 0.76's native Fish integration (fzf --fish | source)
-# with fzf-fish: Ctrl-R history search/deletion/multiline behavior, file
-# and directory selection, Ctrl-G Git log and Ctrl-V variables. Check
-# custom key bindings and options, avoid double initialization, and only
-# remove the plugin and wrapper paths if all desired features survive.
 set -gx FZF_DEFAULT_COMMAND "fd --type f --hidden --exclude .git"
-set -gx FZF_CTRL_T_COMMAND "$FZF_DEFAULT_COMMAND"
-set -gx FZF_ALT_C_COMMAND "fd --type d --hidden --exclude .git"
-
 set -gx FZF_DEFAULT_OPTS "--height 40% --layout=reverse --border --info=inline"
 
 if status is-interactive
-    if type -q fzf_configure_bindings
-        # Git is optional even though the fuzzy-finder plugin is installed.
+    # Use native history, directory navigation and completion. The plugin's
+    # file picker retains fd filtering and file/directory previews.
+    begin
+        set -lx FZF_CTRL_T_COMMAND ""
+        set -lx FZF_CTRL_R_COMMAND ""
+        fzf --fish | source
+    end
+
+    # fzf 0.76 no longer merges history automatically; keep history shared
+    # across terminal sessions without merging in Fish private mode.
+    function __fzf_history_with_merge
+        if test -z "$fish_private_mode"
+            builtin history merge
+        end
+        fzf-history-widget
+    end
+
+    # Bind the plugin's remaining pickers directly instead of loading its
+    # startup script, which would also install competing history bindings.
+    for mode in default insert
+        bind --mode $mode ctrl-r __fzf_history_with_merge
+        bind --mode $mode ctrl-t _fzf_search_directory
+        bind --mode $mode ctrl-alt-p _fzf_search_processes
+        # Capture variables in the calling scope before invoking the picker.
+        bind --mode $mode ctrl-v '_fzf_search_variables (set --show | psub) (set --names | psub)'
+
         if type -q git
-            eval 'fzf_configure_bindings --directory=\ct --git_log=\cg --history=\cr --variables=\cv'
-        else
-            eval 'fzf_configure_bindings --directory=\ct --git_log= --git_status= --history=\cr --variables=\cv'
+            bind --mode $mode ctrl-g _fzf_search_git_log
+            bind --mode $mode ctrl-alt-s _fzf_search_git_status
         end
     end
 end
