@@ -16,8 +16,7 @@
 
       my.core.fonts.enable = true;
 
-      # TODO: Set my.hardware.power.batteryId = "BAT0" (confirmed by ACPI).
-      # Verify UPower and battery reporting in WirePlumber and the lock screen.
+      my.hardware.power.batteryId = "BAT0";
       my.hardware.audio.enable = true;
       my.hardware.fingerprint = {
         enable = true;
