@@ -63,7 +63,7 @@
               pathAdd = with pkgs; [
                 starship
                 eza
-                bat
+                config.programs.bat.package
                 zoxide
                 fzf
                 fd
@@ -90,6 +90,7 @@
       imports = [
         self.nixosModules.core-palette
         self.nixosModules.core-identity
+        self.nixosModules.programs-bat
       ];
 
       options.my.programs.fish.enable = lib.mkEnableOption "Fish shell";
@@ -101,6 +102,7 @@
             message = "Fish requires the primary operator to be a normal user; enable core-operator or define users.users for my.operator.username.";
           }
         ];
+        programs.bat.enable = true;
         programs.fish = {
           enable = true;
           package = wrappedFish;
