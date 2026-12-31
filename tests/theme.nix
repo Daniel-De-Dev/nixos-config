@@ -7,7 +7,7 @@
 let
   # TODO: Go trough existing configurations and ensure that they follow this system
   # theme as closely as possible and sourcing its "info" from the centralized
-  # point
+  # point (TTY, nvim)
   evaluate =
     overrides:
     lib.evalModules {

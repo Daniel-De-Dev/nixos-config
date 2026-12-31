@@ -1,106 +1,160 @@
-DIR="${HOME}/Videos"
-LOCK="${HOME}/.cache/screenrecording.lock"
-INFO="${HOME}/.cache/screenrecording.info"
-VIDEO_EDITOR="davinci-resolve"
-LOG="/tmp/screenrecording.log"
+mode=${1:-screen}
+mic=${2:-}
+if [[ ($mode != screen && $mode != area) || (-n $mic && $mic != --mic) || $# -gt 2 ]]; then
+  printf 'Usage: screenrecording [screen|area] [--mic]\n' >&2
+  exit 2
+fi
 
-mkdir -p "${DIR}" "${HOME}/.cache"
+dir="$HOME/Videos"
+runtime="${XDG_RUNTIME_DIR:?}/screenrecording"
+state="$runtime/recording.pid"
+mkdir -p "$dir" "$runtime"
 
-# TODO: Make all recording notifications best-effort, as for screenshots.
-# A missing notification daemon/client failure must not interrupt recorder
-# startup, stop/finalization, lock/info cleanup, file/clipboard persistence or
-# an already requested editor conversion. Retain useful stderr/log messages
-# and real recorder/conversion error status; keep functional editor actions
-# when notifications are available. Test start/stop/failure paths with and
-# without a working notification daemon.
-# Stop existing recording if lock file exists
-if [[ -f ${LOCK} ]]; then
-  PID=$(cat "${LOCK}")
-  # Send SIGINT to gracefully finalize the mp4 container
-  kill -SIGINT "${PID}" 2>/dev/null
-  rm "${LOCK}"
+notify() {
+  if ! timeout 5s notify-send -a "Screen Recording" "$@"; then
+    printf 'Screen recording: notification failed\n' >&2
+  fi
+}
 
-  if [[ -f ${INFO} ]]; then
-    OUT_FILE=$(cat "${INFO}")
-    rm "${INFO}"
+report_error() {
+  printf '%s: %s\n' "$1" "$2" >&2
+  notify -u critical "$1" "$2"
+}
 
-    # Wait for the recording process to actually finish writing the file
-    while kill -0 "${PID}" 2>/dev/null; do
-      sleep 0.1
-    done
+# The kernel start time distinguishes the recorder from a reused PID.
+process_start() {
+  local stat
+  local -a fields
+  stat=$(cat "/proc/$1/stat" 2>/dev/null) || return 1
+  read -r -a fields <<<"${stat##*) }"
+  if ((${#fields[@]} < 20)) || [[ ${fields[0]} == Z ]]; then
+    return 1
+  fi
+  printf '%s\n' "${fields[19]}"
+}
 
-    ags-clipboard copy-file "${OUT_FILE}"
+# Serialize state changes, but never hold the lock during capture or notification actions.
+exec 9>"$runtime/control.lock"
+flock -n 9 || exit 0
 
-    ACTION=$(notify-send \
-      -i "video-x-generic" \
-      -a "Screen Recording" \
-      "Recording Stopped" \
-      "Saved to Videos and copied to clipboard." \
-      --action="open=Open in Editor" \
-      --wait)
-
-    if [[ ${ACTION} == "open" ]]; then
-      # Check if ffmpeg exists
-      if ! command -v ffmpeg &>/dev/null; then
-        notify-send -u critical -a "Screen Recording" "Dependency Missing" "ffmpeg is required for DaVinci Resolve conversion."
+if [[ -f $state ]]; then
+  if read -r pid started phase <"$state" &&
+    [[ $pid =~ ^[1-9][0-9]*$ && $started =~ ^[0-9]+$ ]] &&
+    [[ $(process_start "$pid") == "$started" ]]; then
+    if [[ $phase != stopping ]]; then
+      if ! kill -INT "$pid" 2>/dev/null; then
+        report_error "Recording Stop Failed" "Could not signal the recording process."
         exit 1
       fi
-
-      EDIT_FILE="${OUT_FILE%.mp4}_edit.mov"
-
-      notify-send -a "Screen Recording" "Preparing for Editor" "Converting audio for DaVinci Resolve..."
-
-      # Run ffmpeg in the foreground and wait for it to finish
-      if ffmpeg -i "${OUT_FILE}" -c:v copy -c:a pcm_s16le "${EDIT_FILE}" -y >/dev/null 2>&1; then
-        ${VIDEO_EDITOR} "${EDIT_FILE}" &
-      else
-        notify-send -u critical -a "Screen Recording" "Conversion Failed" "Failed to create DaVinci compatible file."
-      fi
+      printf '%s %s stopping\n' "$pid" "$started" >"$state"
     fi
-  fi
-  exit 0
-fi
-
-# Start New Recording
-FILE="${DIR}/Recording_$(date +%Y-%m-%d_%H-%M-%S).mp4"
-
-# TODO: Re-test the recording pipeline with FFmpeg 9.1 and the R620
-# driver, including H.264 encoder selection, graceful finalization,
-# clipboard thumbnails and Resolve audio conversion. Compare the
-# existing wf-recorder workflow to the GPU Screen Recorder TODO in
-# hyprland.nix before replacing it.
-# Safely resolve the audio source
-DEFAULT_SINK=$(pactl get-default-sink || true)
-if [[ -n ${DEFAULT_SINK} ]]; then
-  AUDIO_FLAGS=(--audio="${DEFAULT_SINK}.monitor")
-else
-  AUDIO_FLAGS=()
-fi
-
-if [[ ${1:-screen} == "area" ]]; then
-  if ! AREA=$(slurp -b "#00000080" -c "#888888ff" -w 1); then
     exit 0
   fi
-  [[ -z ${AREA} ]] && exit 0
-  wf-recorder -g "${AREA}" "${AUDIO_FLAGS[@]}" -c "@recordingCodec@" -x yuv420p -f "${FILE}" >"${LOG}" 2>&1 &
-else
-  MONITOR=$(hyprctl -j activeworkspace | jq -r '.monitor' 2>/dev/null || true)
-  if [[ -z ${MONITOR} || ${MONITOR} == "null" ]]; then
-    MONITOR=$(hyprctl -j monitors | jq -r '.[0].name' 2>/dev/null || true)
-  fi
-  wf-recorder -o "${MONITOR}" "${AUDIO_FLAGS[@]}" -c "@recordingCodec@" -x yuv420p -f "${FILE}" >"${LOG}" 2>&1 &
+  rm -f "$state"
 fi
 
-PID=$!
-sleep 0.5
+if [[ $mode == area ]]; then
+  if ! area=$(slurp -f '%wx%h+%x+%y' -b "#00000080" -c "#888888ff" -w 1); then
+    exit 0
+  fi
+  [[ -n $area ]] || exit 0
+  capture=(-w region -region "$area")
+else
+  if ! monitor=$(hyprctl -j activeworkspace | jq -er '.monitor | select(type == "string" and length > 0)'); then
+    if ! monitor=$(hyprctl -j monitors | jq -er '([.[] | select(.focused)] + .)[0].name | select(type == "string" and length > 0)'); then
+      report_error "Recording Failed" "No active monitor found."
+      exit 1
+    fi
+  fi
+  capture=(-w "$monitor")
+fi
 
-if ! kill -0 "${PID}" 2>/dev/null; then
-  notify-send -u critical -a "Screen Recording" "Recording Failed" "Check ${LOG} for details."
+audio=()
+if sink=$(pactl get-default-sink 2>/dev/null) && [[ -n $sink ]]; then
+  audio+=(-a default_output)
+fi
+if [[ $mic == --mic ]]; then
+  if ! source=$(pactl get-default-source 2>/dev/null) || [[ -z $source || $source == *.monitor ]]; then
+    report_error "Recording Failed" "No default microphone found."
+    exit 1
+  fi
+  # Repeated -a arguments create separate audio streams rather than mixing.
+  audio+=(-a "device:$source")
+fi
+
+stem="$dir/Recording_$(date +%Y-%m-%d_%H-%M-%S)"
+if [[ $mic == --mic ]]; then
+  stem="${stem}_mic"
+fi
+file="$stem.mp4"
+suffix=1
+while [[ -e $file ]]; do
+  file="${stem}_$suffix.mp4"
+  suffix=$((suffix + 1))
+done
+log="$runtime/$(basename "${file%.mp4}").log"
+
+gpu-screen-recorder "${capture[@]}" -f 60 -k h264 -ac aac "${audio[@]}" -o "$file" >"$log" 2>&1 9>&- &
+pid=$!
+started=$(process_start "$pid") || started=
+if [[ -n $started ]]; then
+  printf '%s %s recording\n' "$pid" "$started" >"$state"
+fi
+sleep 0.5
+flock -u 9
+if [[ -n $started && $(process_start "$pid") == "$started" ]]; then
+  message="Press a recording shortcut again to stop."
+  if [[ $mic == --mic ]]; then
+    message="Microphone enabled. $message"
+  fi
+  notify "Recording Started" "$message"
+fi
+
+# The launching process owns finalization and can report the real exit status.
+result=0
+wait "$pid" || result=$?
+
+flock 9
+if [[ -f $state ]] && read -r saved_pid saved_start _ <"$state" &&
+  [[ $saved_pid == "$pid" && $saved_start == "$started" ]]; then
+  rm -f "$state"
+fi
+flock -u 9
+exec 9>&-
+
+if ((result != 0)); then
+  report_error "Recording Failed" "Check $log for details (exit $result)."
+  exit "$result"
+fi
+if [[ ! -s $file ]]; then
+  report_error "Recording Failed" "No video saved. Check $log for details."
   exit 1
 fi
 
-# Store process info to allow stopping later
-echo "${PID}" >"${LOCK}"
-echo "${FILE}" >"${INFO}"
+if ags-clipboard copy-file "$file"; then
+  message="Saved to Videos and copied to clipboard."
+else
+  result=$?
+  message="Saved to Videos, but clipboard copy failed."
+  printf '%s\n' "$message" >&2
+fi
 
-notify-send -a "Screen Recording" "Recording Started" "Click keybind again to stop."
+# A failed notification must not invalidate the saved video or clipboard result.
+if action=$(notify-send -i video-x-generic -a "Screen Recording" \
+  "Recording Stopped" "$message" --action="open=Open in Editor" --wait); then
+  if [[ $action == open ]]; then
+    edit_file="${file%.mp4}_edit.mov"
+    notify "Preparing for Editor" "Converting audio for DaVinci Resolve..."
+    if ffmpeg -nostdin -v error -y -i "$file" -map 0:v:0 -map '0:a?' \
+      -c:v copy -c:a pcm_s16le "$edit_file" >>"$log" 2>&1; then
+      davinci-resolve "$edit_file" &
+    else
+      result=$?
+      report_error "Conversion Failed" "Check $log for details (exit $result)."
+    fi
+  fi
+else
+  printf 'Screen recording: notification failed\n' >&2
+fi
+
+exit "$result"

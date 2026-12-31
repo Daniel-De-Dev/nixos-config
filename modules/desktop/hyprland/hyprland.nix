@@ -38,6 +38,22 @@
         done
         touch "$out"
       '';
+      checks.screenrecording =
+        pkgs.runCommand "screenrecording-tests"
+          {
+            nativeBuildInputs = with pkgs; [
+              bash
+              coreutils
+              ffmpeg
+              jq
+              python3
+              util-linux
+            ];
+          }
+          ''
+            python3 ${../../../tests/screenrecording.py} ${./src/scripts/screenrecording.sh}
+            touch "$out"
+          '';
       checks.hyprland-autostart = pkgs.runCommand "hyprland-autostart-check" { } ''
         ${pkgs.luajit}/bin/luajit ${../../../tests/hyprland-autostart.lua} \
           ${./src/autostart.lua}
@@ -66,11 +82,9 @@
         provider = desktop.braveConfig;
       };
 
-      recordingCodec =
-        if (config.my.hardware.gpu.vendor or null) == "nvidia" then
-          "h264_nvenc"
-        else
-          "libx264";
+      recorderPackage = config.programs.gpu-screen-recorder.package.override {
+        inherit (config.security) wrapperDir;
+      };
 
       cursorTheme = desktop.cursor.name;
       cursorSize = toString desktop.cursor.size;
@@ -86,21 +100,18 @@
         name = "screenrecording";
         runtimeInputs = with pkgs; [
           desktop.clipboard
-          wf-recorder
+          recorderPackage
           ffmpeg
           slurp
-          wl-clipboard
           libnotify
           pulseaudio
           hyprland
           coreutils
           jq
-          procps
+          util-linux
           davinci-resolve
         ];
-        text = builtins.replaceStrings [ "@recordingCodec@" ] [ recordingCodec ] (
-          builtins.readFile ./src/scripts/screenrecording.sh
-        );
+        text = builtins.readFile ./src/scripts/screenrecording.sh;
       };
 
       monitorStrings = import ../../../packages/hyprland/monitors.nix {
@@ -263,12 +274,9 @@
             grimblast
             slurp
             wl-clipboard
-            wl-screenrec
             libnotify # TODO: Stylize notification to look nice and consistent with ags styling
             gimp
             davinci-resolve
-
-            gpu-screen-recorder-gtk
 
             # TODO: Drop this Proton VPN 4.22.0 metadata override when
             # nixpkgs PR #607213 is in the pinned package. Confirm the
@@ -362,12 +370,10 @@
 
         xdg.mime.defaultApplications = desktop.mimeDefaults;
 
-        # TODO: Use programs.gpu-screen-recorder.gtk.enable = true (new NixOS
-        # option) rather than separately installing gpu-screen-recorder-gtk.
-        # Verify backend/frontend use the same configured package and privilege
-        # wrappers. Test app-specific audio recording and NVENC API negotiation
-        # in 6.2.4, including screen capture after NVIDIA suspend/resume.
-        programs.gpu-screen-recorder.enable = true;
+        programs.gpu-screen-recorder = {
+          enable = lib.mkDefault true;
+          gtk.enable = lib.mkDefault true;
+        };
       };
     };
 }

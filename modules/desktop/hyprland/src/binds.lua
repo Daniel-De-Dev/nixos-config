@@ -373,6 +373,18 @@ host_command(
   'Capture: Record area or stop recording',
   ' area'
 )
+host_command(
+  mainMod .. ' + CTRL + ALT + R',
+  'recording',
+  'Capture: Record screen with microphone or stop recording',
+  ' screen --mic'
+)
+host_command(
+  mainMod .. ' + CTRL + SHIFT + R',
+  'recording',
+  'Capture: Record area with microphone or stop recording',
+  ' area --mic'
+)
 
 -- TODO: Implement Blue light filter logic (time based and binds)
 

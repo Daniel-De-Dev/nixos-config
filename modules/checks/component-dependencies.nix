@@ -67,7 +67,7 @@
       installed = render {
         desktop = cases.swapped;
         nested = false;
-        hostCommands = cases.audio;
+        hostCommands = cases.recording;
       };
       quiet = render {
         desktop = cases.removed;

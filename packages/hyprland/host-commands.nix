@@ -7,7 +7,10 @@
   recording,
 }:
 {
-  inherit brightness recording;
+  inherit brightness;
+}
+// lib.optionalAttrs config.programs.gpu-screen-recorder.enable {
+  inherit recording;
 }
 // lib.optionalAttrs (
   config.services.pipewire.enable && config.services.pipewire.wireplumber.enable

@@ -148,6 +148,13 @@ let
     modules.hardware-audio
     { my.hardware.audio.enable = true; }
   ]);
+  recording = hostCommands (headless [
+    modules.hardware-audio
+    {
+      my.hardware.audio.enable = true;
+      programs.gpu-screen-recorder.gtk.enable = true;
+    }
+  ]);
   # TODO: Make host regression checks reflect each host's selected components.
   # A future headless VPS must not be forced to evaluate a desktop/theme or
   # satisfy the desktop assertions in testHostsFollowSelectedProviders.
@@ -181,7 +188,7 @@ in
     removed
     swapped
     noAudio
-    audio
+    recording
     ;
   failures = lib.runTests {
     testPreviewUsesSameSelection = {
@@ -330,6 +337,8 @@ in
         !disabledDesktop.programs.hyprland.enable
         && hasNoBrave disabledDesktop
         && !disabledDesktop.services.hypridle.enable
+        && !disabledDesktop.programs.gpu-screen-recorder.enable
+        && !disabledDesktop.programs.gpu-screen-recorder.gtk.enable
         && disabledDesktop.my.desktop.hyprland.extraBindings == [ ]
         && !has "gssh" disabledDesktop.programs.fish.interactiveShellInit
         && !(disabledDesktop.environment.variables ? HYPRLAND_STUBS);
@@ -358,6 +367,14 @@ in
         && !(noAudio ? media)
         && has "/bin/wpctl" audio.volume
         && has "/bin/playerctl" audio.media;
+      expected = true;
+    };
+
+    testOnlyEnabledRecorderSuppliesCommand = {
+      expr =
+        !(noAudio ? recording)
+        && !(audio ? recording)
+        && recording.recording == "/mock/record";
       expected = true;
     };
 

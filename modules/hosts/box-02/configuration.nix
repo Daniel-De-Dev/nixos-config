@@ -71,6 +71,7 @@
       ];
 
       my.hardware.gpu.vendor = "none";
+      hardware.graphics.extraPackages = [ pkgs.intel-media-driver ];
 
       users.groups.fel = { };
       users.users.${config.my.operator.username}.extraGroups = [ "fel" ];
@@ -97,6 +98,7 @@
       ];
 
       my.allowedUnfree = [
+        "intel-media-driver"
         "obsidian"
         "steam-unwrapped"
         "steam"

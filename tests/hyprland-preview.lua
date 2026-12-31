@@ -186,6 +186,24 @@ check_command(
   modifier .. ' + ' .. secondary .. ' + R',
   ' screen'
 )
+check_command(
+  'recording',
+  'Capture: Record area or stop recording',
+  modifier .. ' + SHIFT + R',
+  ' area'
+)
+check_command(
+  'recording',
+  'Capture: Record screen with microphone or stop recording',
+  modifier .. ' + CTRL + ALT + R',
+  ' screen --mic'
+)
+check_command(
+  'recording',
+  'Capture: Record area with microphone or stop recording',
+  modifier .. ' + CTRL + SHIFT + R',
+  ' area --mic'
+)
 if installed then
   assert(bindings['Session: Lock screen'], 'Required lock binding absent')
   assert(seenChords['XF86SCREENSAVER'] == 'Session: Lock screen')
