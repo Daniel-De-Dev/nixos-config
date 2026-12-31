@@ -15,7 +15,7 @@ let
     colors.surface
     colors.dangerText
     "#42be65"
-    "#f1c21b"
+    colors.warning
     colors.accent
     "#be95ff"
     "#33b1ff"

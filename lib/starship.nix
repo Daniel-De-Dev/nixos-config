@@ -8,6 +8,7 @@
       surface
       text
       accent
+      warning
       ;
     surface_alt = theme.colors.surfaceAlternate;
     muted = theme.colors.textMuted;

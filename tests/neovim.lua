@@ -4,6 +4,26 @@ local ok, err = pcall(function()
   assert(package.loaded['core.lsp'], 'repository configuration was not loaded')
   assert(vim.g.colors_name == 'darkvoid', 'repository theme was not loaded')
   assert(
+    vim.env.NIXOS_NVIM_WARNING_COLOR == vim.env.NVIM_TEST_WARNING_COLOR,
+    'wrapper did not supply the literal warning color'
+  )
+  local warning = tonumber(vim.env.NVIM_TEST_WARNING_COLOR:sub(2), 16)
+  for _, name in ipairs({
+    'DiagnosticWarn',
+    'DiagnosticVirtualTextWarn',
+    'WarningMsg',
+  }) do
+    assert(
+      vim.api.nvim_get_hl(0, { name = name, link = false }).fg == warning,
+      name .. ' does not use the shared warning color'
+    )
+  end
+  assert(
+    vim.api.nvim_get_hl(0, { name = 'DiagnosticUnderlineWarn', link = false }).sp
+      == warning,
+    'diagnostic underline does not use the shared warning color'
+  )
+  assert(
     vim.env.NVIM_APPNAME == 'nixos-config-nvim',
     'app data is not isolated'
   )

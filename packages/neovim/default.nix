@@ -6,6 +6,7 @@
   wrapper-manager,
   appName ? null,
   git ? pkgs.git,
+  theme ? import ../../themes/carbon-dark.nix,
 }:
 let
   nvimConfig = ../../modules/programs/neovim/config;
@@ -103,6 +104,10 @@ let
             # -u skips Neovim's native project-local configuration loading.
             VIMINIT = {
               value = "source ${nvimConfig}/init.lua";
+              force = true;
+            };
+            NIXOS_NVIM_WARNING_COLOR = {
+              value = theme.colors.warning;
               force = true;
             };
           }

@@ -24,6 +24,7 @@ let
       colors.surfaceAlternate = "#454545";
       colors.danger = "#ba0000";
       colors.dangerText = "#ff5050";
+      colors.warning = "#ffb000";
       fonts.sans = "Noto Sans";
       spacing.md = 20;
     }).config.my.theme;
@@ -33,6 +34,7 @@ let
     theme = changed;
   };
   starship = import ../lib/starship.nix { theme = changed; };
+  yazi = import ../packages/yazi/theme.nix { theme = changed; };
   fails = value: !(builtins.tryEval (builtins.deepSeq value true)).success;
 in
 lib.runTests {
@@ -46,6 +48,10 @@ lib.runTests {
       accent = "#ff00ff";
       background = "#161616";
     };
+  };
+  testWarningDefault = {
+    expr = defaults.colors.warning;
+    expected = "#f1c21b";
   };
   testColorsNeedHashAndSixDigits = {
     expr =
@@ -102,6 +108,7 @@ lib.runTests {
         muted = "#c6c6c6";
         accent = "#ff00ff";
         error = "#ff5050";
+        warning = "#ffb000";
       };
     };
   };
@@ -115,6 +122,34 @@ lib.runTests {
       style = "fg:background bg:accent";
       error_symbol = "[❯](bold error)";
       ssh_only = true;
+    };
+  };
+  testYaziUsesSharedPalette = {
+    expr = {
+      inherit (yazi.app.overall) bg;
+      accent = yazi.help.chord.fg;
+      error = yazi.notify.title_error.fg;
+      warning = yazi.notify.title_warn.fg;
+      selected = yazi.indicator.current.bg;
+      padding = yazi.indicator.padding;
+      fileIcon = (lib.last yazi.icon.conds).fg;
+      textIcons = map (entry: entry.fg) yazi.icon.prepend_exts;
+    };
+    expected = {
+      bg = changed.colors.background;
+      accent = "#ff00ff";
+      error = "#ff5050";
+      warning = "#ffb000";
+      selected = changed.colors.surfaceSelected;
+      padding = {
+        open = " ";
+        close = " ";
+      };
+      fileIcon = changed.colors.textMuted;
+      textIcons = [
+        changed.colors.textMuted
+        changed.colors.textMuted
+      ];
     };
   };
   testNoUnresolvedPlaceholders = {

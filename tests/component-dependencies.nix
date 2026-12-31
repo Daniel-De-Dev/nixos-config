@@ -188,6 +188,12 @@ in
       expr =
         preview.desktop.terminalDesktop == defaults.terminalDesktop
         && preview.desktop.fishInit == defaults.fishInit
+        &&
+          preview.desktop.applications.fileManager.settings.theme
+          == defaults.applications.fileManager.settings.theme
+        &&
+          defaults.environment.FILEMANAGER == lib.getExe defaults.applications.fileManager
+        && has (lib.getExe defaults.applications.fileManager) defaults.commands.fileManager
         && lib.attrNames preview.desktop.commands == lib.attrNames defaults.commands
         && lib.all (
           name: has "${name}=${defaults.mimeDefaults.${name}};" preview.mimeAppsText
@@ -221,6 +227,7 @@ in
         && removed.fishInit == ""
         && hasNoBrave removedBrowser
         && removed.mimeDefaults == { }
+        && removed.fileManagerDesktop == null
         && !(removed.environment ? FILEMANAGER)
         && !(removed.environment ? BEMOJI_CUSTOM_LIST)
         && !(lib.elem "brave" removed.unfree)

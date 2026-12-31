@@ -10,10 +10,7 @@
   # The selected terminal is required; the other application roles are optional.
   terminal ? import ../ghostty/desktop.nix { inherit pkgs theme; },
   browser ? import ../brave/desktop.nix { inherit pkgs theme; },
-  # TODO: Configure Yazi through pkgs.yazi.override (settings, plugins,
-  # flavors and initLua). Preserve the common launch path and use xdg-open
-  # for files so the selected MIME defaults, not a hardcoded browser, apply.
-  fileManager ? pkgs.yazi,
+  fileManager ? import ../yazi { inherit pkgs theme; },
   # TODO: Give Bemoji a small provider in packages/bemoji/desktop.nix.
   # Move its specific -t/-n/-c flags, BEMOJI_CUSTOM_LIST generation and
   # required menu/typing/clipboard helpers into that provider or its wrapper.
@@ -84,8 +81,12 @@ let
   };
   fileManagerDesktop = pkgs.makeDesktopItem {
     name = fileManagerId;
-    desktopName = "File Manager";
-    exec = "${lib.concatStringsSep " " fileManagerArgs} %U";
+    desktopName =
+      if lib.getName fileManager == "yazi" then
+        "Yazi File Manager"
+      else
+        "File Manager";
+    exec = "${lib.concatStringsSep " " fileManagerArgs} %f";
     icon = "system-file-manager";
     terminal = false;
     categories = [
@@ -93,7 +94,10 @@ let
       "FileTools"
       "FileManager"
     ];
-    mimeTypes = [ "inode/directory" ];
+    mimeTypes = [
+      "inode/directory"
+      "application/x-directory"
+    ];
   };
   emojiList = pkgs.runCommand "hyprland-emojis" { } ''
     ${pkgs.gnused}/bin/sed -n 's/^.*; fully-qualified.*# \(\S*\) \S* \(.*$\)/\1 \2/gp' \
@@ -118,6 +122,7 @@ let
     pkgs.wtype
     pkgs.wl-clipboard
     pkgs.xdg-terminal-exec
+    pkgs.xdg-utils
     clipboard
   ]
   ++ lib.optional (fileManager != null) fileManagerDesktop;
@@ -154,6 +159,7 @@ assert lib.assertMsg
     wallpaper
     screenshot
     ;
+  fileManagerDesktop = if fileManager == null then null else fileManagerDesktop;
   terminalDesktop = terminal.desktopId;
   fishInit = terminal.fishInit or "";
   # The selected Brave provider owns native installation and policies.

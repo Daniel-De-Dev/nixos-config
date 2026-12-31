@@ -8,6 +8,7 @@
   fingerprint,
   dateCommand,
   batteryCommand,
+  capsLockCommand,
 }:
 let
   inherit (theme)
@@ -118,7 +119,7 @@ in
       check_text = Checking…
       fail_color = ${color colors.danger}
       fail_text = <span foreground="${markupColor colors.dangerText}">Authentication failed ($ATTEMPTS)</span>
-      capslock_color = ${color colors.dangerText}
+      capslock_color = ${color colors.focus}
       zindex = 2
   }
 ''
@@ -149,6 +150,12 @@ in
       text = "Keyboard: $LAYOUT";
       y = -104;
       size = fontSizes.small;
+    }
+    {
+      text = "cmd[update:500] ${capsLockCommand}";
+      y = -123;
+      size = fontSizes.small;
+      tint = colors.warning;
     }
     {
       text = "cmd[update:10000] ${batteryCommand}";

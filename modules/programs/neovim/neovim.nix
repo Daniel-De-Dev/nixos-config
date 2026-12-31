@@ -1,71 +1,95 @@
 # Purpose: Expose the shared Neovim wrapper as a standalone app and system editor.
 # Scope: User-space terminal editor configuration.
 { inputs, self, ... }: {
-  perSystem = { config, pkgs, ... }: {
-    packages.nvim = pkgs.callPackage ../../../packages/neovim {
-      inherit (inputs) wrapper-manager;
-      appName = "nixos-config-nvim";
-    };
+  perSystem =
+    {
+      config,
+      lib,
+      pkgs,
+      ...
+    }:
+    let
+      defaultTheme = import ../../../themes/carbon-dark.nix;
+      warningVariant = config.packages.nvim.override {
+        theme = defaultTheme // {
+          colors = defaultTheme.colors // {
+            warning = "#ffb000";
+          };
+        };
+      };
+    in
+    {
+      packages.nvim = pkgs.callPackage ../../../packages/neovim {
+        inherit (inputs) wrapper-manager;
+        appName = "nixos-config-nvim";
+      };
 
-    apps.nvim = {
-      type = "app";
-      meta.description = "Run Neovim with this repository's configuration";
-      program = "${config.packages.nvim}/bin/nvim";
-    };
+      apps.nvim = {
+        type = "app";
+        meta.description = "Run Neovim with this repository's configuration";
+        program = "${config.packages.nvim}/bin/nvim";
+      };
 
-    checks.nvim = pkgs.runCommand "nvim-startup-check" { } ''
-      export HOME="$TMPDIR/home"
-      export XDG_CONFIG_HOME="$HOME/.config"
-      export XDG_DATA_HOME="$HOME/.local/share"
-      export XDG_STATE_HOME="$HOME/.local/state"
-      export XDG_CACHE_HOME="$HOME/.cache"
+      checks.nvim = pkgs.runCommand "nvim-startup-check" { } ''
+        export HOME="$TMPDIR/home"
+        export XDG_CONFIG_HOME="$HOME/.config"
+        export XDG_DATA_HOME="$HOME/.local/share"
+        export XDG_STATE_HOME="$HOME/.local/state"
+        export XDG_CACHE_HOME="$HOME/.cache"
 
-      # Catch accidental loading of the recipient's configuration or plugins.
-      mkdir -p "$XDG_CONFIG_HOME/nvim" \
-        "$XDG_DATA_HOME/nvim/site/pack/test/start/unexpected/plugin"
-      echo 'error("unexpected user init.lua")' > "$XDG_CONFIG_HOME/nvim/init.lua"
-      echo 'vim.g.unexpected_user_plugin = true' \
-        > "$XDG_DATA_HOME/nvim/site/pack/test/start/unexpected/plugin/init.lua"
-      export NVIM_APPNAME=nvim
-      export VIMINIT='lua error("unexpected VIMINIT")'
+        # Catch accidental loading of the recipient's configuration or plugins.
+        mkdir -p "$XDG_CONFIG_HOME/nvim" \
+          "$XDG_DATA_HOME/nvim/site/pack/test/start/unexpected/plugin"
+        echo 'error("unexpected user init.lua")' > "$XDG_CONFIG_HOME/nvim/init.lua"
+        echo 'vim.g.unexpected_user_plugin = true' \
+          > "$XDG_DATA_HOME/nvim/site/pack/test/start/unexpected/plugin/init.lua"
+        export NVIM_APPNAME=nvim
+        export NIXOS_NVIM_WARNING_COLOR='#112233'
+        export VIMINIT='lua error("unexpected VIMINIT")'
 
-      # Use a loopback RPC server where the build environment restricts Unix sockets.
-      run_nvim() {
-        ${config.packages.nvim}/bin/nvim --headless -n -i NONE \
-          --cmd "lua vim.g.fzf_lua_server = vim.fn.serverstart('127.0.0.1:0')" \
-          "$@"
-      }
+        # Use a loopback RPC server where the build environment restricts Unix sockets.
+        run_nvim() {
+          local editor=$1
+          shift
+          "$editor" --headless -n -i NONE \
+            --cmd "lua vim.g.fzf_lua_server = vim.fn.serverstart('127.0.0.1:0')" \
+            "$@"
+        }
 
-      run_nvim \
-        -c "lua dofile('${../../../tests/neovim.lua}')"
-
-      mkdir -p "$TMPDIR/project"
-      cat > "$TMPDIR/project/.nvim.lua" <<'LUA'
-      assert(package.loaded['core.lsp'], 'project config loaded before repository config')
-      vim.g.nvim_project_config_loaded = true
-      LUA
-
-      # Seed native trust before startup, then exercise the normal `nvim .` path.
-      (
-        cd "$TMPDIR/project"
-        export NVIM_TEST_PROJECT_CONFIG=trusted
-        run_nvim . \
-          --cmd "lua local b = vim.fn.bufadd('.nvim.lua'); vim.fn.bufload(b); \
-            assert(vim.secure.trust({ action = 'allow', bufnr = b }))" \
+        export NVIM_TEST_WARNING_COLOR=${lib.escapeShellArg defaultTheme.colors.warning}
+        run_nvim ${config.packages.nvim}/bin/nvim \
           -c "lua dofile('${../../../tests/neovim.lua}')"
-      )
-      (
-        cd "$TMPDIR/project"
-        export NVIM_TEST_PROJECT_CONFIG=denied
-        run_nvim . \
-          --cmd "lua assert(vim.secure.trust({ action = 'deny', \
-            path = vim.fn.getcwd() .. '/.nvim.lua' }))" \
+        # The same package must also carry an explicit theme override.
+        NVIM_TEST_WARNING_COLOR='#ffb000' run_nvim ${warningVariant}/bin/nvim \
           -c "lua dofile('${../../../tests/neovim.lua}')"
-      )
 
-      touch "$out"
-    '';
-  };
+        mkdir -p "$TMPDIR/project"
+        cat > "$TMPDIR/project/.nvim.lua" <<'LUA'
+        assert(package.loaded['core.lsp'], 'project config loaded before repository config')
+        vim.g.nvim_project_config_loaded = true
+        LUA
+
+        # Seed native trust before startup, then exercise the normal `nvim .` path.
+        (
+          cd "$TMPDIR/project"
+          export NVIM_TEST_PROJECT_CONFIG=trusted
+          run_nvim ${config.packages.nvim}/bin/nvim . \
+            --cmd "lua local b = vim.fn.bufadd('.nvim.lua'); vim.fn.bufload(b); \
+              assert(vim.secure.trust({ action = 'allow', bufnr = b }))" \
+            -c "lua dofile('${../../../tests/neovim.lua}')"
+        )
+        (
+          cd "$TMPDIR/project"
+          export NVIM_TEST_PROJECT_CONFIG=denied
+          run_nvim ${config.packages.nvim}/bin/nvim . \
+            --cmd "lua assert(vim.secure.trust({ action = 'deny', \
+              path = vim.fn.getcwd() .. '/.nvim.lua' }))" \
+            -c "lua dofile('${../../../tests/neovim.lua}')"
+        )
+
+        touch "$out"
+      '';
+    };
 
   flake.nixosModules.programs-nvim =
     {
@@ -80,6 +104,7 @@
       opUsername = config.my.operator.username;
       wrappedNvim = pkgs.callPackage ../../../packages/neovim {
         inherit (inputs) wrapper-manager;
+        theme = config.my.theme;
         git =
           if config.my.programs.git.enable or false then
             config.my.programs.git.package
@@ -88,7 +113,10 @@
       };
     in
     {
-      imports = [ self.nixosModules.core-identity ];
+      imports = [
+        self.nixosModules.core-identity
+        self.nixosModules.core-palette
+      ];
 
       options.my.programs.nvim.enable = lib.mkEnableOption "Neovim";
       config = lib.mkIf cfg.enable {

@@ -27,6 +27,7 @@ _: {
               my.theme = {
                 colors.accent = "#ff00ff";
                 colors.dangerText = "#ff5050";
+                colors.warning = "#ffb000";
                 colors.background = "#121212";
                 fonts.monospace = "Test Mono";
                 fontSizes.terminal = 20;
@@ -50,6 +51,8 @@ _: {
           "background = #121212"
           "palette = 4=#ff00ff"
           "palette = 1=#ff5050"
+          "palette = 3=#ffb000"
+          "palette = 11=#fddc69"
           ''font-family = "Test Mono"''
           "font-size = 15"
           "window-padding-x = 9"

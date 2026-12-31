@@ -108,7 +108,10 @@ let
             desktop.environment
             // {
               FONTCONFIG_FILE = "${pkgs.makeFontsConf {
-                fontDirectories = theme.fonts.packages ++ [ pkgs.noto-fonts-color-emoji ];
+                fontDirectories = theme.fonts.packages ++ [
+                  pkgs.noto-fonts-color-emoji
+                  pkgs.nerd-fonts.symbols-only
+                ];
               }}";
               XCURSOR_PATH = "${desktop.cursor.package}/share/icons:${pkgs.adwaita-icon-theme}/share/icons";
               XKB_CONFIG_ROOT = "${pkgs.xkeyboard_config}/share/X11/xkb";

@@ -60,6 +60,8 @@ let
         accent = "#abcdef";
         textMuted = "#eeeeee";
         dangerText = "#ff5050";
+        focus = "#abc123";
+        warning = "#ffb000";
       };
       fonts.sans = "Noto Sans";
       fontSizes.body = 16;
@@ -196,7 +198,10 @@ lib.runTests {
       "hide_input_base_color = rgb(abcdef)"
       ''placeholder_text = <span foreground="##eeeeee">Password</span>''
       ''fail_text = <span foreground="##ff5050">Authentication failed ($ATTEMPTS)</span>''
-      "capslock_color = rgb(ff5050)"
+      "outer_color = rgb(abc123)"
+      "capslock_color = rgb(abc123)"
+      "text = cmd[update:500] ${lib.getExe themed.programs.hyprlock.package.capsLockStatus}"
+      "color = rgb(ffb000)"
       "font_family = Noto Sans"
       "font_size = 16"
       "size = 456, 500"
