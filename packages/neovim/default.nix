@@ -45,24 +45,15 @@ let
     websocat
   ]);
 
-  darkvoid-nvim = pkgs.vimUtils.buildVimPlugin {
-    name = "darkvoid.nvim";
-    src = pkgs.fetchFromGitHub {
-      owner = "darkvoid-theme";
-      repo = "darkvoid.nvim";
-      rev = "45be993a5617e05811b6b293c05e6aded7003cc9";
-      hash = "sha256-JiNuv1TAIHVL9tGNDYC0RdRPnI9l4zn+ZCU9B4wQ5Io=";
-    };
-  };
+  themePalette = pkgs.writeText "nvim-theme.json" (
+    builtins.toJSON {
+      inherit (theme) colors;
+      terminal = import ../../themes/terminal-palette.nix { inherit (theme) colors; };
+    }
+  );
 
-  # TODO: Review mini.nvim 0.19, lazydev 1.11 and refreshed Tree-sitter/
-  # fzf-lua/Typst Preview plugins for regressions and useful settings.
-  # Retain Nix-managed plugin resolution and unchanged Oil, Gitsigns,
-  # Harpoon, Blink, Fidget and statusline unless a tested replacement
-  # provides equivalent functionality; evaluate related TODOs per plugin.
   myPlugins = with pkgs.vimPlugins; [
     gitsigns-nvim
-    darkvoid-nvim
     nvim-treesitter.withAllGrammars
     mini-nvim
     fzf-lua
@@ -106,8 +97,8 @@ let
               value = "source ${nvimConfig}/init.lua";
               force = true;
             };
-            NIXOS_NVIM_WARNING_COLOR = {
-              value = theme.colors.warning;
+            NIXOS_NVIM_THEME_FILE = {
+              value = "${themePalette}";
               force = true;
             };
           }

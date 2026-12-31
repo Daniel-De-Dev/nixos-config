@@ -1,45 +1,80 @@
--- TODO: Compare Neovim 0.13 native LSP foldtext() and foldingRange with
--- the existing Tree-sitter folds; retain syntax-based fallback for servers
--- without folding support. Benchmark updated parsers and injected-language
--- performance in Astro, Svelte and Typst; verify highlights and indentation.
-local supported_filetypes = {
-  lua = true,
-  nix = true,
-  sh = true,
-  markdown = true,
-  gitconfig = true,
-  diff = true,
-  rust = true,
-  javascript = true,
-  typescript = true,
-  typescriptreact = true,
-  css = true,
-  html = true,
-  astro = true,
-  svelte = true,
-  python = true,
-  cs = true,
-}
+local group = vim.api.nvim_create_augroup('TreesitterNative', { clear = true })
+local ts = vim.treesitter
 
-vim.api.nvim_create_autocmd({ 'FileType', 'BufWinEnter' }, {
-  group = vim.api.nvim_create_augroup('TreesitterNative', { clear = true }),
-  pattern = '*',
-  callback = function(args)
-    local ft = vim.bo[args.buf].filetype
-    if not supported_filetypes[ft] then return end
+local function has_query(lang, kind)
+  local ok, query = pcall(ts.query.get, lang, kind)
+  return ok and query ~= nil
+end
 
-    -- Retry when entering a buffer if its parser was unavailable at FileType.
-    if not vim.treesitter.highlighter.active[args.buf] then
-      local ok, err = pcall(vim.treesitter.start, args.buf)
-      if not ok then
-        vim.notify_once('Tree-sitter: ' .. tostring(err), vim.log.levels.WARN)
-        return
-      end
+local function configure_buffer(buf)
+  local ft = vim.bo[buf].filetype
+  if vim.bo[buf].buftype ~= '' or ft == '' then return end
+
+  local lang = ts.language.get_lang(ft)
+  if not lang or not ts.get_parser(buf, lang) then return end
+
+  if has_query(lang, 'highlights') then ts.start(buf, lang) end
+  if has_query(lang, 'indents') then
+    vim.bo[buf].indentexpr = 'v:lua.require\'nvim-treesitter\'.indentexpr()'
+  end
+end
+
+-- Folding is window-local; prefer the language server in each window when
+-- available, falling back to Tree-sitter only when a folds query exists.
+local function configure_folds(buf)
+  if vim.bo[buf].buftype ~= '' then return end
+
+  local expr, foldtext
+  if
+    #vim.lsp.get_clients({ bufnr = buf, method = 'textDocument/foldingRange' })
+    > 0
+  then
+    expr = 'v:lua.vim.lsp.foldexpr()'
+    foldtext = 'v:lua.vim.lsp.foldtext()'
+  else
+    local lang = ts.language.get_lang(vim.bo[buf].filetype)
+    if lang and ts.get_parser(buf, lang) and has_query(lang, 'folds') then
+      expr = 'v:lua.vim.treesitter.foldexpr()'
+      foldtext = ''
     end
+  end
 
-    vim.bo[args.buf].indentexpr =
-      'v:lua.require\'nvim-treesitter\'.indentexpr()'
-    vim.wo.foldmethod = 'expr'
-    vim.wo.foldexpr = 'v:lua.vim.treesitter.foldexpr()'
+  for _, win in ipairs(vim.fn.win_findbuf(buf)) do
+    local wo = vim.wo[win][0]
+    if expr then
+      wo.foldexpr = expr
+      wo.foldtext = foldtext
+      wo.foldmethod = 'expr'
+    elseif
+      wo.foldexpr == 'v:lua.vim.lsp.foldexpr()'
+      or wo.foldexpr == 'v:lua.vim.treesitter.foldexpr()'
+    then
+      wo.foldmethod = 'manual'
+      wo.foldexpr = '0'
+      wo.foldtext = 'foldtext()'
+    end
+  end
+end
+
+vim.api.nvim_create_autocmd('FileType', {
+  group = group,
+  callback = function(args)
+    configure_buffer(args.buf)
+    configure_folds(args.buf)
+  end,
+})
+
+vim.api.nvim_create_autocmd({ 'BufWinEnter', 'LspAttach' }, {
+  group = group,
+  callback = function(args) configure_folds(args.buf) end,
+})
+
+vim.api.nvim_create_autocmd('LspDetach', {
+  group = group,
+  callback = function(args)
+    -- The detaching client is still registered during LspDetach.
+    vim.schedule(function()
+      if vim.api.nvim_buf_is_valid(args.buf) then configure_folds(args.buf) end
+    end)
   end,
 })

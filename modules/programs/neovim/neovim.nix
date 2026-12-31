@@ -2,21 +2,26 @@
 # Scope: User-space terminal editor configuration.
 { inputs, self, ... }: {
   perSystem =
-    {
-      config,
-      lib,
-      pkgs,
-      ...
-    }:
+    { config, pkgs, ... }:
     let
       defaultTheme = import ../../../themes/carbon-dark.nix;
-      warningVariant = config.packages.nvim.override {
-        theme = defaultTheme // {
-          colors = defaultTheme.colors // {
-            warning = "#ffb000";
-          };
+      variantTheme = defaultTheme // {
+        colors = defaultTheme.colors // {
+          background = "#101820";
+          surface = "#202830";
+          surfaceSelected = "#454545";
+          text = "#eeeeee";
+          accent = "#ff00ff";
+          borderStrong = "#888888";
+          warning = "#ffb000";
+          success = "#30cc70";
+          dangerText = "#ff5050";
         };
       };
+      themeVariant = config.packages.nvim.override { theme = variantTheme; };
+      expectedPalette =
+        theme:
+        pkgs.writeText "expected-nvim-colors.json" (builtins.toJSON theme.colors);
     in
     {
       packages.nvim = pkgs.callPackage ../../../packages/neovim {
@@ -44,7 +49,7 @@
         echo 'vim.g.unexpected_user_plugin = true' \
           > "$XDG_DATA_HOME/nvim/site/pack/test/start/unexpected/plugin/init.lua"
         export NVIM_APPNAME=nvim
-        export NIXOS_NVIM_WARNING_COLOR='#112233'
+        export NIXOS_NVIM_THEME_FILE=/invalid/user/theme.json
         export VIMINIT='lua error("unexpected VIMINIT")'
 
         # Use a loopback RPC server where the build environment restricts Unix sockets.
@@ -56,11 +61,11 @@
             "$@"
         }
 
-        export NVIM_TEST_WARNING_COLOR=${lib.escapeShellArg defaultTheme.colors.warning}
+        export NVIM_TEST_THEME_FILE=${expectedPalette defaultTheme}
         run_nvim ${config.packages.nvim}/bin/nvim \
           -c "lua dofile('${../../../tests/neovim.lua}')"
         # The same package must also carry an explicit theme override.
-        NVIM_TEST_WARNING_COLOR='#ffb000' run_nvim ${warningVariant}/bin/nvim \
+        NVIM_TEST_THEME_FILE=${expectedPalette variantTheme} run_nvim ${themeVariant}/bin/nvim \
           -c "lua dofile('${../../../tests/neovim.lua}')"
 
         mkdir -p "$TMPDIR/project"

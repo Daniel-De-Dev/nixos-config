@@ -7,7 +7,7 @@ vim.api.nvim_create_autocmd({ 'BufReadPre', 'BufNewFile' }, {
       numhl = true,
       attach_to_untracked = true,
       preview_config = {
-        border = 'rounded',
+        border = 'single',
       },
     })
 

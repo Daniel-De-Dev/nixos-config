@@ -7,7 +7,8 @@
 let
   # TODO: Go trough existing configurations and ensure that they follow this system
   # theme as closely as possible and sourcing its "info" from the centralized
-  # point (TTY, nvim)
+  # point.
+  # TODO: Integrate the Linux TTY palette with the shared theme.
   evaluate =
     overrides:
     lib.evalModules {
@@ -25,6 +26,7 @@ let
       colors.danger = "#ba0000";
       colors.dangerText = "#ff5050";
       colors.warning = "#ffb000";
+      colors.success = "#30cc70";
       fonts.sans = "Noto Sans";
       spacing.md = 20;
     }).config.my.theme;
@@ -47,6 +49,30 @@ lib.runTests {
     expected = {
       accent = "#ff00ff";
       background = "#161616";
+    };
+  };
+  testSuccessDefault = {
+    expr = defaults.colors.success;
+    expected = "#42be65";
+  };
+  testTerminalPaletteUsesSharedColors = {
+    expr =
+      let
+        palette = import ../themes/terminal-palette.nix { inherit (changed) colors; };
+      in
+      {
+        length = builtins.length palette;
+        red = builtins.elemAt palette 1;
+        green = builtins.elemAt palette 2;
+        yellow = builtins.elemAt palette 3;
+        blue = builtins.elemAt palette 4;
+      };
+    expected = {
+      length = 16;
+      red = "#ff5050";
+      green = "#30cc70";
+      yellow = "#ffb000";
+      blue = "#ff00ff";
     };
   };
   testWarningDefault = {

@@ -16,6 +16,7 @@ opt.number = true
 opt.relativenumber = true
 opt.signcolumn = 'yes:1'
 opt.termguicolors = true
+opt.winborder = 'single'
 opt.showmode = false
 opt.cursorline = true
 opt.cursorlineopt = 'number'

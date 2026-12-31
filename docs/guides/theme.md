@@ -49,6 +49,7 @@ The initial preset adapts IBM Carbon's Gray 100 theme for a small desktop shell:
 | `borderStrong`    | `#6f6f6f` | Strong border on Layer 01       |
 | `accent`          | `#4589ff` | Interactive / Blue 50           |
 | `focus`           | `#ffffff` | Focus indicator                 |
+| `success`         | `#42be65` | Support success / Green 40      |
 | `warning`         | `#f1c21b` | Support warning / Yellow 30     |
 | `dangerText`      | `#fa4d56` | Error text / Red 50             |
 

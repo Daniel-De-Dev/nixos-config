@@ -21,7 +21,7 @@ map(
   '<C-e>',
   function()
     harpoon.ui:toggle_quick_menu(harpoon:list(), {
-      border = 'rounded',
+      border = 'single',
       title = ' Harpoon ',
       title_pos = 'center',
       ui_width_ratio = 0.6,

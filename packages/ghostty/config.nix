@@ -11,24 +11,7 @@ let
   # Ghostty uses points rather than the theme's logical pixels.
   points = px: toString (px * 0.75);
   padding = px: toString (px * 3 / 4);
-  palette = [
-    colors.surface
-    colors.dangerText
-    "#42be65"
-    colors.warning
-    colors.accent
-    "#be95ff"
-    "#33b1ff"
-    colors.textMuted
-    colors.borderStrong
-    "#ff8389"
-    "#6fdc8c"
-    "#fddc69"
-    "#78a9ff"
-    "#d4bbff"
-    "#82cfff"
-    colors.text
-  ];
+  palette = import ../../themes/terminal-palette.nix { inherit colors; };
 in
 ''
   # Generated from my.theme. Edit the Nix configuration, not this file.

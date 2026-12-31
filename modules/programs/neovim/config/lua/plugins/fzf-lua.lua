@@ -3,12 +3,14 @@
 local fzf = require('fzf-lua')
 
 fzf.setup({
+  fzf_colors = true,
   winopts = {
+    border = 'single',
     height = 0.85,
     width = 0.9,
     preview = {
-      default = 'bat',
-      hidden = 'nohidden',
+      default = 'builtin',
+      hidden = false,
       layout = 'flex',
       flip_columns = 120,
     },
@@ -65,12 +67,11 @@ map('n', '<leader>/', fzf.blines, { desc = 'Fzf: Fuzzy Find in Buffer' })
 map('n', '<leader>fr', fzf.resume, { desc = 'Fzf: Resume Last Search' })
 map('n', '<leader>fo', fzf.oldfiles, { desc = 'Fzf: Old Files (History)' })
 
-map(
-  'n',
-  '<leader>sn',
-  function() fzf.files({ cwd = vim.fn.stdpath('config') }) end,
-  { desc = 'Fzf: Search Neovim Config (Dotfiles)' }
-)
+map('n', '<leader>sn', function()
+  local scheme =
+    vim.api.nvim_get_runtime_file('colors/nixos-carbon.lua', false)[1]
+  fzf.files({ cwd = vim.fs.dirname(vim.fs.dirname(scheme)) })
+end, { desc = 'Fzf: Search Installed Neovim Config' })
 
 map(
   'n',

@@ -14,6 +14,7 @@
     accent = "#4589ff";
     focus = "#ffffff";
     textOnColor = "#ffffff";
+    success = "#42be65";
     warning = "#f1c21b";
     danger = "#da1e28";
     dangerText = "#fa4d56";

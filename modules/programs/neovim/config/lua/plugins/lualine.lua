@@ -1,4 +1,6 @@
 local lualine = require('lualine')
+local theme = require('core.theme')
+local c = theme.colors
 
 local function macro_recording()
   local reg = vim.fn.reg_recording()
@@ -18,7 +20,7 @@ end
 
 lualine.setup({
   options = {
-    theme = 'auto',
+    theme = theme.statusline(),
     globalstatus = true,
     component_separators = { left = '│', right = '│' },
     section_separators = { left = '', right = '' },
@@ -28,7 +30,26 @@ lualine.setup({
   },
   sections = {
     lualine_a = { 'mode' },
-    lualine_b = { 'branch', 'diff', 'diagnostics' },
+    lualine_b = {
+      'branch',
+      {
+        'diff',
+        diff_color = {
+          added = { fg = c.success },
+          modified = { fg = c.warning },
+          removed = { fg = c.dangerText },
+        },
+      },
+      {
+        'diagnostics',
+        diagnostics_color = {
+          error = { fg = c.dangerText },
+          warn = { fg = c.warning },
+          info = { fg = c.accent },
+          hint = { fg = c.textMuted },
+        },
+      },
+    },
     lualine_c = {
       {
         'filename',
@@ -37,7 +58,7 @@ lualine.setup({
       },
     },
     lualine_x = {
-      { macro_recording, color = { fg = '#ff9e64' } },
+      { macro_recording, color = { fg = c.warning } },
       lsp_clients,
       'encoding',
       'fileformat',
@@ -46,5 +67,5 @@ lualine.setup({
     lualine_y = { 'progress' },
     lualine_z = { 'location' },
   },
-  extensions = { 'oil', 'lazy', 'quickfix' },
+  extensions = { 'oil', 'quickfix' },
 })

@@ -52,7 +52,7 @@ return {
       'n',
       '<leader>lf',
       function() vim.lsp.buf.format({ bufnr = bufnr, id = client.id }) end,
-      { buffer = bufnr, desc = 'LSP: Format Svelte' }
+      { buf = bufnr, desc = 'LSP: Format Svelte' }
     )
 
     -- Svelte needs an explicit notification when an imported JS/TS file changes.

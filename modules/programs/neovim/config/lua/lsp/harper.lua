@@ -1,8 +1,3 @@
--- TODO: Review Harper 3.3 LSP configuration and set the preferred
--- English dialect (e.g. British English) using supported settings.
--- Test context-aware spelling and grammar for Typst, technical writing
--- and Git commit prefixes; add project dictionary/rule exceptions only
--- for verified false positives (avoid blanket disabling of checks).
 ---@type vim.lsp.Config
 return {
   cmd = { 'harper-ls', '--stdio' },
@@ -35,5 +30,6 @@ return {
     'clojure',
     'sh',
   },
+  settings = { ['harper-ls'] = { dialect = 'American' } },
   root_markers = { '.harper-dictionary.txt', '.git' },
 }

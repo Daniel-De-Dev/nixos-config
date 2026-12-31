@@ -27,11 +27,8 @@ vim.api.nvim_create_autocmd('LspAttach', {
     local client = vim.lsp.get_client_by_id(args.data.client_id)
     if not client then return end
 
-    -- TODO: Migrate the deprecated vim.keymap.set/del option buffer to buf
-    -- in this and other Neovim Lua mappings (including Typst preview).
-    -- Check :checkhealth and LSP attach/detach behavior after the migration.
     local map = function(mode, lhs, rhs, desc)
-      vim.keymap.set(mode, lhs, rhs, { buffer = bufnr, desc = desc })
+      vim.keymap.set(mode, lhs, rhs, { buf = bufnr, desc = desc })
     end
 
     map('n', 'gd', vim.lsp.buf.definition, 'LSP: Goto Definition')
@@ -104,12 +101,16 @@ for server_name, executable in pairs(servers) do
       vim.api.nvim_create_autocmd('FileType', {
         group = activation_group,
         pattern = server_config.filetypes,
-        callback = function()
+        callback = function(args)
+          if vim.bo[args.buf].buftype ~= '' then return end
           -- Check for the binary only when opening a matching file
-          if vim.fn.executable(executable) == 1 then
+          local cmd = type(server_config.cmd) == 'table'
+              and server_config.cmd[1]
+            or executable
+          if vim.fn.executable(cmd) == 1 then
             vim.lsp.enable(server_name)
+            return true
           end
-          return true
         end,
       })
     else
